@@ -1,0 +1,323 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} % Ensure this points to where your .sty files are
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 5: Advanced Docker Topics}
+\subtitle{Registries, GPUs, and Logging}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand Docker Hub and private registry workflows.
+            \item \textbf{C2} - Configure GPU access for containerized applications.
+            \item \textbf{C3} - Implement centralized logging architectures.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Push and pull images to/from a registry.
+            \item \textbf{P2} - Run GPU-accelerated workloads (CUDA/TensorFlow).
+            \item \textbf{P3} - Setup Fluentd for log aggregation.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Docker Registry Operations}
+
+\begin{frame}{}
+    \Large \centering Section 1: Docker Registry Operations
+\end{frame}
+
+\begin{frame}{The Docker Registry}
+    \begin{block}{Concept}
+        A \textbf{Registry} is a server-side application that stores and distributes Docker images.
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Docker Hub:} The default public registry.
+        \item \textbf{Private Registries:} Self-hosted (e.g., Harbor) or Cloud Providers (AWS ECR, Azure ACR, Google GCR).
+    \end{itemize}
+
+    \begin{alertblock}{Image Naming Convention}
+        To push an image, it must be named correctly:
+        \texttt{<registry\_url>/<username>/<image\_name>:<tag>}
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Tagging and Pushing}
+    \begin{minted}{bash}
+# 1. Login to Docker Hub
+docker login
+
+# 2. Tag an existing local image
+# Syntax: docker tag <source_image> <target_name>
+docker tag myapp:latest myusername/myapp:v1.0
+
+# 3. Push the image to the registry
+docker push myusername/myapp:v1.0
+    \end{minted}
+
+    \vspace{0.5em}
+    Once pushed, anyone (or authorized users) can run:
+    \texttt{docker run myusername/myapp:v1.0}
+\end{frame}
+
+%------------------------------------------------
+
+\section{GPU Support}
+
+\begin{frame}{}
+    \Large \centering Section 2: GPU Support
+\end{frame}
+
+\begin{frame}{Running GPU Workloads}
+    \begin{block}{The Challenge}
+        By default, containers do not see the host's GPU hardware.
+    \end{block}
+
+    \begin{block}{The Solution: NVIDIA Container Toolkit}
+        A wrapper that allows Docker containers to access NVIDIA GPUs.
+    \end{block}
+
+    \textbf{Prerequisites:}
+    \begin{enumerate}
+        \item NVIDIA Drivers installed on the host.
+        \item NVIDIA Container Toolkit installed.
+        \item Docker Daemon configured with the `nvidia` runtime.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{The \texttt{--gpus} Flag}
+    \begin{minted}{bash}
+# Access ALL GPUs
+docker run --gpus all nvidia/cuda:11.0-base nvidia-smi
+
+# Access specific GPUs (Device 0 and 1)
+docker run --gpus '"device=0,1"' myapp
+    \end{minted}
+
+    \begin{alertblock}{Verification}
+        If configured correctly, running \texttt{nvidia-smi} inside the container should list the GPU details just like the host.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Centralized Logging}
+
+\begin{frame}{}
+    \Large \centering Section 3: Centralized Logging
+\end{frame}
+
+\begin{frame}{Why Centralized Logging?}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{The Problem}
+            Containers are ephemeral. If a container crashes and is removed, its logs (stdout/stderr) are gone forever.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{The Solution}
+            Stream logs \textbf{out} of the container immediately to a central collector (e.g., Elasticsearch, Splunk, CloudWatch).
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Logging Drivers}
+    Docker supports pluggable logging drivers.
+
+    \begin{minted}{bash}
+# Use the Fluentd driver
+docker run \
+  --log-driver=fluentd \
+  --log-opt fluentd-address=localhost:24224 \
+  --log-opt tag="myapp.web" \
+  myapp
+    \end{minted}
+
+    \textbf{Fluentd} acts as a unified logging layer, collecting data from containers and forwarding it to storage.
+\end{frame}
+
+\begin{frame}[fragile]{Compose Configuration for Logging}
+    \begin{minted}{yaml}
+services:
+  web:
+    image: myapp:v1
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: "localhost:24224"
+        tag: "docker.{{.Name}}"
+    \end{minted}
+    
+    \textit{This setup ensures logs are never stored locally on the container filesystem.}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Best Practices and Security}
+
+\begin{frame}{}
+    \Large \centering Section 4: Best Practices and Security
+\end{frame}
+
+\begin{frame}{Image Optimization}
+    \begin{itemize}
+        \item \textbf{Use Small Base Images:} Prefer \texttt{alpine} over \texttt{ubuntu} where possible.
+        \item \textbf{Minimize Layers:} Combine \texttt{RUN} commands.
+        \item \textbf{.dockerignore:} Prevent secrets and large files from entering the build context.
+        \item \textbf{Multi-stage Builds:} Separate build tools from runtime artifacts.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Security: Non-Root User}
+    \begin{alertblock}{Risk}
+        Running as \texttt{root} (default) increases the attack surface if the container escapes.
+    \end{alertblock}
+
+    \begin{minted}{dockerfile}
+# Dockerfile
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+USER appuser
+CMD ["./myapp"]
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Resource Limits}
+    Prevent a single container from crashing the host by consuming all RAM/CPU.
+
+    \begin{minted}{bash}
+# Limit memory to 512MB and CPU to 1 core
+docker run -d \
+  --memory="512m" \
+  --cpus="1.0" \
+  nginx
+    \end{minted}
+    
+    \textit{Essential for multi-tenant environments.}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Troubleshooting}
+
+\begin{frame}{}
+    \Large \centering Section 5: Troubleshooting
+\end{frame}
+
+\begin{frame}[fragile]{Diagnostic Commands}
+    \begin{minted}{bash}
+# 1. Inspect configuration (IPs, Volumes, Env Vars)
+docker inspect <container_id>
+
+# 2. Check resource usage stats
+docker stats
+
+# 3. View build history and layers
+docker history <image_name>
+
+# 4. Remove all unused objects (Nuclear option)
+docker system prune -a
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Capstone Exercise}
+
+\begin{frame}{}
+    \Large \centering Capstone Project
+\end{frame}
+
+\begin{frame}{Final Project: Production Stack}
+    \begin{block}{Objective}
+        Combine all skills from the last 5 sessions.
+    \end{block}
+
+    \textbf{Requirements:}
+    \begin{enumerate}
+        \item Build a multi-tier app (Frontend + Backend + DB) using \textbf{Docker Compose}.
+        \item Use a \textbf{Multi-stage Dockerfile} for the backend.
+        \item Push the custom images to \textbf{Docker Hub}.
+        \item Configure a \textbf{Volume} for database persistence.
+        \item (Optional) Route logs to a local \textbf{Fluentd} container.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Course Summary}
+    \begin{itemize}
+        \item \textbf{Session 1:} Fundamentals \& CLI.
+        \item \textbf{Session 2:} Dockerfiles \& Images.
+        \item \textbf{Session 3:} Storage \& Networking.
+        \item \textbf{Session 4:} Docker Compose.
+        \item \textbf{Session 5:} Advanced Ops (Registry, GPU, Logging).
+    \end{itemize}
+
+    \vspace{1em}
+    \begin{center}
+        \Large \textbf{Thank you!}
+    \end{center}
+\end{frame}
+
+\end{document}

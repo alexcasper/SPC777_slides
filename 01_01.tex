@@ -1,0 +1,279 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 1: Infrastructure as Code}
+\subtitle{Terraform Fundamentals \& Workflow}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand Infrastructure as Code (IaC) principles and benefits.
+            \item \textbf{C2} - Understand Terraform architecture (Providers, State, Core).
+            \item \textbf{C3} - Master the core Terraform workflow (Init, Plan, Apply, Destroy).
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Install and configure Terraform and AWS CLI.
+            \item \textbf{P2} - Write basic HCL (HashiCorp Configuration Language).
+            \item \textbf{P3} - Provision an AWS S3 bucket using Terraform.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Introduction to IaC}
+
+\begin{frame}{}
+    \Large \centering Section 1: Introduction to Infrastructure as Code
+\end{frame}
+
+\begin{frame}{What is Infrastructure as Code (IaC)?}
+    
+    \begin{block}{Definition}
+        Managing and provisioning computer data centers through machine-readable definition files, rather than physical hardware configuration or interactive configuration tools.
+    \end{block}
+    
+    \begin{itemize}
+        \item \textbf{Version Control:} Track changes to infrastructure (Git).
+        \item \textbf{Reproducibility:} Build the exact same environment multiple times.
+        \item \textbf{Consistency:} Eliminate "configuration drift".
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Imperative vs. Declarative}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Imperative (How)}
+            "First do A, then do B, then do C."
+            \begin{itemize}
+                \item Scripts (Bash, Python).
+                \item Focuses on the \textit{steps} to achieve a goal.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Declarative (What)}
+            "I want the final state to look like X."
+            \begin{itemize}
+                \item Terraform, Kubernetes.
+                \item Focuses on the \textit{desired end-state}.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Terraform Architecture}
+
+\begin{frame}{}
+    \Large \centering Section 2: Terraform Architecture
+\end{frame}
+
+\begin{frame}{How Terraform Works}
+    
+    \begin{itemize}
+        \item \textbf{Terraform Core:} Reads configuration and calculates the difference between current and desired state.
+        \item \textbf{Providers:} Plugins that talk to specific APIs (AWS, Azure, Google, Docker).
+        \item \textbf{State File:} A JSON file (\texttt{terraform.tfstate}) that tracks the IDs of created resources.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Setup & HCL Basics}
+
+\begin{frame}{}
+    \Large \centering Section 3: Setup \& HCL Basics
+\end{frame}
+
+\begin{frame}[fragile]{Installation}
+    \begin{minted}{bash}
+# 1. Install Terraform
+# (MacOS)
+brew tap hashicorp/tap
+brew install hashicorp/tap/terraform
+
+# (Windows)
+choco install terraform
+
+# 2. Verify
+terraform version
+
+# 3. Configure AWS Credentials
+aws configure
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{HCL Syntax: The "Hello World"}
+    Terraform uses \textbf{HCL} (HashiCorp Configuration Language).
+    
+    \begin{minted}{hcl}
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_s3_bucket" "example" {
+  bucket = "my-unique-bucket-name-12345"
+  
+  tags = {
+    Environment = "Learning"
+  }
+}
+    \end{minted}
+    \hfill \textit{This defines an AWS Provider and one S3 Resource.} 
+\end{frame}
+
+\begin{frame}{HCL Structure}
+    \begin{block}{Resource Block}
+        \texttt{resource "type" "name" \{ ... \}}
+    \end{block}
+    
+    \begin{itemize}
+        \item \textbf{Type:} The provider-specific resource (e.g., \texttt{aws\_instance}).
+        \item \textbf{Name:} Internal Terraform name (e.g., \texttt{web\_server}).
+        \item \textbf{Arguments:} Configuration inside the block (e.g., \texttt{ami}, \texttt{instance\_type}).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{The Core Workflow}
+
+\begin{frame}{}
+    \Large \centering Section 4: The Core Workflow
+\end{frame}
+
+\begin{frame}{The 4 Commands}
+    Every Terraform project follows this lifecycle:
+
+    \begin{enumerate}
+        \item \textbf{Init:} \texttt{terraform init}
+        \begin{itemize}
+            \item Downloads providers (plugins) and sets up the backend.
+        \end{itemize}
+        \item \textbf{Plan:} \texttt{terraform plan}
+        \begin{itemize}
+            \item "Dry run". Shows what Terraform \textit{will} do. \textbf{Always review this!}.
+        \end{itemize}
+        \item \textbf{Apply:} \texttt{terraform apply}
+        \begin{itemize}
+            \item Executes the changes against the real infrastructure.
+        \end{itemize}
+        \item \textbf{Destroy:} \texttt{terraform destroy}
+        \begin{itemize}
+            \item Removes all infrastructure managed by this configuration.
+        \end{itemize}
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Lab
+\end{frame}
+
+\begin{frame}{Activity: Your First Bucket}
+    \begin{block}{Goal}
+        Use Terraform to create an AWS S3 Bucket, verify it in the console, and then destroy it.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Create a folder and a \texttt{main.tf} file.
+        \item Write the Provider and Resource blocks.
+        \item Run \texttt{terraform init}.
+        \item Run \texttt{terraform plan} and check the output.
+        \item Run \texttt{terraform apply} and type "yes".
+        \item \textbf{Check AWS Console:} Does the bucket exist?
+        \item Run \texttt{terraform destroy}.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{IaC} allows us to manage infrastructure safely using code.
+        \item \textbf{Terraform} is a declarative tool that uses Providers to talk to clouds.
+        \item \textbf{HCL} is the language used to define resources.
+        \item \textbf{Workflow:} Init $\rightarrow$ Plan $\rightarrow$ Apply $\rightarrow$ Destroy.
+        \item \textbf{State:} Terraform tracks what it built in the \texttt{terraform.tfstate} file.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Managing AWS Resources (EC2, VPCs) \& Dependencies.
+\end{frame}
+
+\end{document}

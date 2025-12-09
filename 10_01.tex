@@ -1,0 +1,313 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+\usepackage{substr}
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Week 3: Shared-Memory Parallelism}
+\subtitle{Multithreading with OpenMP}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+\begin{block}{Module Learning Objectives}    
+\begin{itemize}
+\item \textbf{C1} - Understand shared-memory parallelism and the thread-based model.
+\item \textbf{C2} - Master the Fork-Join execution model.
+\item \textbf{C3} - Distinguish between shared and private data scopes.
+\end{itemize}
+\end{block}
+\begin{block}{Practical Skills}    
+\begin{itemize}
+\item \textbf{P1} - Write parallel code using OpenMP directives in C/C++.
+\item \textbf{P2} - Implement parallel loops, reductions, and critical sections.
+\item \textbf{P3} - Compile and run OpenMP applications on the cluster.
+\end{itemize}
+\end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Introduction to Shared-Memory Parallelism}
+
+\begin{frame}{Process vs. Thread}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{MPI (Process)}
+            \begin{itemize}
+                \item Independent memory space.
+                \item Explicit message passing.
+                \item Distributed across nodes.
+                \item High communication overhead.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{OpenMP (Thread)}
+            \begin{itemize}
+                \item \textbf{Shared} memory space.
+                \item Direct memory access.
+                \item Limited to a \textbf{single node}.
+                \item Low synchronization overhead.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{The Fork-Join Model}
+    OpenMP uses a fork-join execution model:
+    
+    
+
+    \begin{enumerate}
+        \item \textbf{Master Thread:} Program begins as a single process (Master).
+        \item \textbf{Fork:} At a parallel region, the master spawns a team of threads.
+        \item \textbf{Parallel Execution:} Threads execute blocks of code in parallel.
+        \item \textbf{Join:} Threads synchronize and terminate; master resumes alone.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{OpenMP Basics}
+
+\begin{frame}[fragile]{Hello World in OpenMP}
+    OpenMP uses \textbf{Compiler Directives} (\texttt{\#pragma}). If the compiler doesn't support OpenMP, these are ignored.
+
+    \begin{minted}{c}
+#include <stdio.h>
+#include <omp.h>
+
+int main() {
+    printf("Serial region\n");
+
+    // Spawn threads
+    #pragma omp parallel
+    {
+        int id = omp_get_thread_num();
+        printf("Hello from thread %d\n", id);
+    }
+    
+    printf("Back to serial\n");
+    return 0;
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Compiling and Running}
+    You must tell the compiler to enable OpenMP support.
+
+    \begin{block}{Compilation}
+        \begin{minted}{bash}
+# GCC
+gcc -fopenmp hello.c -o hello
+
+# Intel
+icc -qopenmp hello.c -o hello
+        \end{minted}
+    \end{block}
+
+    \begin{block}{Execution}
+        Control the number of threads using an environment variable:
+        \begin{minted}{bash}
+export OMP_NUM_THREADS=4
+./hello
+        \end{minted}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Work Sharing: Parallel Loops}
+
+\begin{frame}[fragile]{The Parallel For Loop}
+    The most common use case is splitting a loop across threads.
+
+    \begin{minted}{c}
+#define N 100000
+
+int main() {
+    double a[N], b[N], c[N];
+    
+    // Initialize arrays
+    for (int i=0; i<N; i++) { a[i] = i; b[i] = i*2; }
+
+    // Distribute iterations across threads
+    #pragma omp parallel for
+    for (int i = 0; i < N; i++) {
+        c[i] = a[i] + b[i];
+    }
+}
+    \end{minted}
+    \textit{Note: Loop iterations must be independent!}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Data Scoping}
+
+\begin{frame}{Shared vs. Private}
+    When multiple threads access variables, scope matters.
+
+    \begin{block}{Shared (Default for variables outside region)}
+        \begin{itemize}
+            \item All threads access the \textbf{same} memory address.
+            \item Dangerous if threads write to it simultaneously (Race Condition).
+        \end{itemize}
+    \end{block}
+
+    \begin{block}{Private}
+        \begin{itemize}
+            \item Each thread gets its \textbf{own copy}.
+            \item Loop counters (\texttt{i}) are private by default in a parallel loop.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Scoping Example}
+    \begin{minted}{c}
+int main() {
+    int sum = 0; // SHARED by default
+    int temp;    // SHARED by default (dangerous!)
+
+    #pragma omp parallel private(temp) shared(sum)
+    {
+        // Each thread has its own 'temp'
+        temp = omp_get_thread_num();
+        
+        // Race condition on 'sum' if not protected!
+        sum += temp; 
+    }
+}
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Synchronization and Reductions}
+
+\begin{frame}[fragile]{Race Conditions and Critical Sections}
+    A \textbf{race condition} occurs when threads update a shared variable simultaneously.
+    
+    \begin{alertblock}{The Solution: Critical}
+        Only one thread can execute a \texttt{critical} block at a time.
+    \end{alertblock}
+
+    \begin{minted}{c}
+#pragma omp parallel
+{
+    int id = omp_get_thread_num();
+    
+    #pragma omp critical
+    {
+        printf("Thread %d is printing safely\n", id);
+        global_counter++;
+    }
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Reductions}
+    For summing arrays or calculating dot products, use \texttt{reduction}. It handles private copies and final summation automatically and efficiently.
+
+    \begin{minted}{c}
+double sum = 0.0;
+
+#pragma omp parallel for reduction(+:sum)
+for (int i = 0; i < N; i++) {
+    sum += a[i] * b[i];
+}
+
+printf("Final sum: %f\n", sum);
+    \end{minted}
+    
+    Supported operators: \texttt{+}, \texttt{*}, \texttt{-}, \texttt{\&}, \texttt{|}, \texttt{max}, \texttt{min}.
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{Lab: Parallel Matrix Multiplication}
+    \begin{block}{Goal}
+        Parallelize a matrix multiplication program using OpenMP.
+    \end{block}
+    
+    \begin{enumerate}
+        \item Download the serial \texttt{matrix\_mul.c} starter code.
+        \item Compile and time it to get a baseline.
+        \item Add \texttt{\#pragma omp parallel for} to the outer loop.
+        \item Compile with \texttt{-fopenmp}.
+        \item Run with 1, 2, 4, and 8 threads.
+        \item Measure the speedup: $Speedup = T_{serial} / T_{parallel}$.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Fork-Join:} Master spawns workers, waits for them to finish.
+        \item \textbf{Directives:} \texttt{\#pragma omp parallel} defines parallel regions.
+        \item \textbf{Work Sharing:} \texttt{\#pragma omp parallel for} splits loops.
+        \item \textbf{Scoping:} \texttt{shared} vs \texttt{private} is critical for correctness.
+        \item \textbf{Synchronization:} Use \texttt{reduction} or \texttt{critical} to avoid race conditions.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Distributed-Memory Parallelism with MPI.
+\end{frame}
+
+\end{document}

@@ -1,0 +1,313 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 1: Kubernetes Fundamentals}
+\subtitle{From Docker to Orchestration}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand Kubernetes architecture and core concepts.
+            \item \textbf{C2} - Differentiate between simple cloud containers (Cloud Run/ACI) and Kubernetes.
+            \item \textbf{C3} - Understand the role of the Control Plane and Worker Nodes.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Deploy containers to AWS Elastic Beanstalk or Azure ACI.
+            \item \textbf{P2} - Set up a local Kubernetes cluster (Minikube) or Managed (EKS/AKS).
+            \item \textbf{P3} - Execute fundamental \texttt{kubectl} commands.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Introduction to Orchestration}
+
+\begin{frame}{}
+    \Large \centering Section 1: Introduction to Orchestration
+\end{frame}
+
+\begin{frame}{Why Orchestration?}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{The Docker Problem}
+            Docker manages containers on a \textbf{single host}.
+            What happens if:
+            \begin{itemize}
+                \item That host fails?
+                \item You need to scale to 100 containers?
+                \item You need to update without downtime?
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{The Kubernetes Solution}
+            Kubernetes (K8s) abstracts away the hardware.
+            \begin{itemize}
+                \item \textbf{Self-healing:} Restarts failed containers.
+                \item \textbf{Auto-scaling:} Adds replicas based on load.
+                \item \textbf{Load Balancing:} Distributes traffic.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Cloud Containers (The "Easy" Way)}
+    Before using K8s, consider simpler managed services:
+    
+    \begin{itemize}
+        \item \textbf{AWS Elastic Beanstalk:} Handles provisioning, load balancing, and scaling for Docker apps automatically.
+        \item \textbf{Google Cloud Run:} Serverless container execution; scales to zero when idle.
+        \item \textbf{Azure Container Instances (ACI):} Fastest way to run a container on Azure without managing servers.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Kubernetes Architecture}
+
+\begin{frame}{}
+    \Large \centering Section 2: Kubernetes Architecture
+\end{frame}
+
+
+\begin{frame}{The Cluster}
+    A Kubernetes cluster consists of two main types of resources:
+
+    \begin{block}{1. The Control Plane (Master)}
+        The brain of the cluster. It makes global decisions (e.g., scheduling) and detects/responds to cluster events.
+    \end{block}
+
+    \begin{block}{2. Worker Nodes}
+        The machines (VMs or physical servers) that run your applications (containers).
+    \end{block}
+\end{frame}
+
+\begin{frame}{Control Plane Components}
+    \begin{itemize}
+        \item \textbf{API Server (kube-apiserver):} The frontend for the K8s control plane. All tools (kubectl, UI) talk to this.
+        \item \textbf{etcd:} Consistent, high-availability key-value store for all cluster data (the "database" of K8s).
+        \item \textbf{Scheduler (kube-scheduler):} Watches for new Pods and assigns them to nodes based on resources.
+        \item \textbf{Controller Manager:} Runs controller processes (e.g., Node Controller, Replication Controller).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Worker Node Components}
+    \begin{itemize}
+        \item \textbf{Kubelet:} An agent that runs on each node. It ensures containers are running in a Pod.
+        \item \textbf{Kube-proxy:} Maintains network rules on nodes; allows network communication to your Pods.
+        \item \textbf{Container Runtime:} The software responsible for running containers (e.g., Docker, containerd).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Setting Up}
+
+\begin{frame}{}
+    \Large \centering Section 3: Setting Up Kubernetes
+\end{frame}
+
+\begin{frame}{Local vs. Cloud}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Local: Minikube}
+            Runs a single-node K8s cluster inside a VM on your laptop. Great for learning.
+            \texttt{minikube start}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Cloud: Managed K8s}
+            Production-grade clusters managed by cloud providers.
+            \begin{itemize}
+                \item \textbf{AWS EKS}
+                \item \textbf{Azure AKS}
+                \item \textbf{Google GKE}
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Interaction: kubectl}
+    \texttt{kubectl} is the command-line tool for communicating with the K8s API server.
+
+    \begin{minted}{bash}
+# Check cluster status
+kubectl cluster-info
+
+# View nodes in the cluster
+kubectl get nodes
+
+# View all running resources in default namespace
+kubectl get all
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Core Concepts: Pods & Deployments}
+
+\begin{frame}{}
+    \Large \centering Section 4: Pods and Deployments
+\end{frame}
+
+\begin{frame}{The Pod}
+    
+    \begin{alertblock}{Definition}
+        The \textbf{Pod} is the smallest deployable unit in Kubernetes.
+    \end{alertblock}
+    
+    \begin{itemize}
+        \item A Pod wraps one or more containers (usually just one).
+        \item Containers in a Pod share storage and network (IP address).
+        \item Pods are \textbf{ephemeral}: If they die, they are not resurrected; they are replaced.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Creating a Deployment}
+    We rarely create Pods directly. We use \textbf{Deployments} to manage replicas of Pods.
+
+    \begin{minted}{bash}
+# Imperative creation
+kubectl create deployment webapp --image=nginx --replicas=3
+
+# Verify deployment
+kubectl get deployments
+# Output: webapp   3/3   3            3           15s
+
+# Verify Pods
+kubectl get pods
+# Output: webapp-7d5d.. webapp-7d5d.. webapp-7d5d..
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Exposing Applications (Services)}
+    Pods have dynamic IPs that change. \textbf{Services} provide a stable IP/DNS name.
+
+    \begin{minted}{bash}
+# Expose the deployment on port 80
+kubectl expose deployment webapp --port=80 --type=LoadBalancer
+
+# Get the external IP (if on cloud)
+kubectl get services
+    \end{minted}
+    
+    \begin{itemize}
+        \item \textbf{ClusterIP:} Internal only (default).
+        \item \textbf{NodePort:} Opens a port on every node.
+        \item \textbf{LoadBalancer:} Provisions a cloud load balancer.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: From Docker to K8s}
+    \begin{block}{Goal}
+        Deploy an Nginx web server to a Kubernetes cluster and access it.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Start Minikube or connect to a Cloud Cluster.
+        \item Create a Deployment using the \texttt{nginx} image.
+        \item Scale the deployment to 3 replicas.
+        \item Expose the deployment as a Service.
+        \item Access the application via the Service IP.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Troubleshooting Commands}
+    \begin{minted}{bash}
+# If a Pod is crashing, check logs
+kubectl logs <pod-name>
+
+# If a Pod is Pending, check description (events)
+kubectl describe pod <pod-name>
+
+# Execute a command inside the Pod
+kubectl exec -it <pod-name> -- bash
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Kubernetes} orchestrates containers across a cluster of nodes.
+        \item \textbf{Control Plane} manages the state; \textbf{Worker Nodes} run the workloads.
+        \item \textbf{Pods} are the atomic unit; \textbf{Deployments} manage Pods.
+        \item \textbf{Services} provide stable networking to access Pods.
+        \item \textbf{kubectl} is your primary tool for interaction.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Workload Management (StatefulSets, Ingress, and Config).
+\end{frame}
+
+\end{document}

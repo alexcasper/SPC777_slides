@@ -1,0 +1,291 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 3: Storage and Scaling}
+\subtitle{Persistence and Autoscaling Strategies}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand PersistentVolumes (PV) and Claims (PVC).
+            \item \textbf{C2} - Configure StorageClasses for dynamic provisioning.
+            \item \textbf{C3} - Master Horizontal Pod Autoscaling (HPA) and Cluster Autoscaling.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Implement persistent storage for a database.
+            \item \textbf{P2} - Deploy a HorizontalPodAutoscaler based on CPU usage.
+            \item \textbf{P3} - Observe node scaling behaviors in a managed cluster.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Kubernetes Storage Architecture}
+
+\begin{frame}{}
+    \Large \centering Section 1: Storage Architecture
+\end{frame}
+
+\begin{frame}{The Storage Challenge}
+    \begin{alertblock}{Ephemeral Containers}
+        Just like in Docker, data in a Kubernetes Pod is ephemeral.
+        If a Pod crashes or is rescheduled to a different node, the data is lost.
+    \end{alertblock}
+
+    \begin{block}{Requirements for Stateful Apps}
+        Databases (MySQL, Postgres) require:
+        \begin{itemize}
+            \item Storage that survives Pod restarts.
+            \item Storage that follows the Pod to a new node.
+            \item Performance and durability guarantees.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{PV and PVC Model}
+    
+    Kubernetes decouples storage \textbf{provisioning} from \textbf{usage}.
+
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{PersistentVolume (PV)}
+            The actual piece of storage in the cluster (e.g., AWS EBS volume, NFS share).
+            It is a cluster-level resource.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{PersistentVolumeClaim (PVC)}
+            A request for storage by a user.
+            "I need 10Gi of ReadWriteOnce storage."
+            Pods consume PVCs, not PVs directly.
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Access Modes}
+    When defining a PVC, you must specify how it can be mounted:
+
+    \begin{itemize}
+        \item \textbf{ReadWriteOnce (RWO):} Mounted as read-write by a \textit{single} node. (Standard for Block Storage like AWS EBS).
+        \item \textbf{ReadOnlyMany (ROX):} Mounted as read-only by \textit{many} nodes.
+        \item \textbf{ReadWriteMany (RWX):} Mounted as read-write by \textit{many} nodes. (Requires NFS or Cloud Filestore).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Dynamic Provisioning}
+
+\begin{frame}{}
+    \Large \centering Section 2: Dynamic Provisioning & StorageClasses
+\end{frame}
+
+\begin{frame}{Static vs. Dynamic Provisioning}
+    \begin{block}{Static (The Old Way)}
+        Admin manually creates 10 PVs (AWS EBS Volumes).
+        User creates a PVC that matches one of them.
+    \end{block}
+
+    \begin{block}{Dynamic (StorageClass)}
+        Admin defines a \textbf{StorageClass} (e.g., "fast-ssd").
+        User creates a PVC referencing "fast-ssd".
+        Kubernetes \textit{automatically} calls the cloud provider API to create the volume.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Defining a PVC}
+    \begin{minted}{yaml}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: db-claim
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: standard # triggers dynamic provisioning
+    \end{minted}
+
+    \begin{itemize}
+        \item When this YAML is applied, K8s provisions a 10GB disk and binds it to the claim.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{StatefulSets & Storage}
+    StatefulSets generate a unique PVC for \textbf{each} replica using a template.
+
+    \begin{minted}{yaml}
+# Inside StatefulSet Spec
+volumeClaimTemplates:
+- metadata:
+    name: data
+  spec:
+    accessModes: [ "ReadWriteOnce" ]
+    storageClassName: "standard"
+    resources:
+      requests:
+        storage: 1Gi
+    \end{minted}
+
+    \textit{Result: web-0 gets data-web-0, web-1 gets data-web-1, etc.}.
+\end{frame}
+
+%------------------------------------------------
+
+\section{Autoscaling Strategies}
+
+\begin{frame}{}
+    \Large \centering Section 3: Autoscaling Strategies
+\end{frame}
+
+\begin{frame}{Scaling Dimensions}
+    
+    \begin{itemize}
+        \item \textbf{Horizontal Pod Autoscaler (HPA):} Adds \textit{more} Pods (replicas) when load increases.
+        \item \textbf{Vertical Pod Autoscaler (VPA):} Makes Pods \textit{bigger} (more CPU/RAM) when load increases.
+        \item \textbf{Cluster Autoscaler:} Adds more \textit{Nodes} (VMs) when the cluster runs out of capacity.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Horizontal Pod Autoscaler (HPA)}
+    Automatically scales the number of pods in a replication controller, deployment, replica set or stateful set based on observed CPU utilization.
+
+    \begin{minted}{yaml}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: php-apache
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: php-apache
+  minReplicas: 1
+  maxReplicas: 10
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 50
+    \end{minted}
+    \textit{If average CPU > 50\%, add replicas up to 10}.
+\end{frame}
+
+\begin{frame}{Cluster Autoscaler}
+    \begin{block}{How it works}
+        It watches for Pods that are stuck in a \textbf{Pending} state because no node has enough free CPU/RAM.
+    \end{block}
+
+    \begin{enumerate}
+        \item HPA detects high load and creates 5 new Pods.
+        \item Cluster is full; 2 Pods cannot be scheduled (Pending).
+        \item Cluster Autoscaler talks to AWS/Azure/GCP API.
+        \item A new Node (VM) is provisioned and joins the cluster.
+        \item Pending Pods are scheduled on the new Node.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 4: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: Scaling a Stateful App}
+    \begin{block}{Goal}
+        Deploy a database with persistent storage and a web app that auto-scales under load.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Deploy \textbf{PostgreSQL} using a StatefulSet + PVC.
+        \item Deploy a PHP/Apache web app (Deployment).
+        \item Apply an \textbf{HPA} targeting 50\% CPU.
+        \item Generate load (using a busybox generator).
+        \item Watch \texttt{kubectl get hpa -w} to see replicas increase.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{PV/PVC:} Decouple storage hardware from application requests.
+        \item \textbf{StorageClasses:} Enable automatic, dynamic volume creation in the cloud.
+        \item \textbf{StatefulSets:} Use \texttt{volumeClaimTemplates} to give every replica its own disk.
+        \item \textbf{HPA:} Scales Pods out based on metrics (CPU/RAM).
+        \item \textbf{Cluster Autoscaler:} Scales Nodes out when the cluster is full.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Networking, Service Mesh (Istio), and Advanced Deployment.
+\end{frame}
+
+\end{document}

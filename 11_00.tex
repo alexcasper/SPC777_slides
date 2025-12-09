@@ -1,0 +1,268 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 4: Advanced Networking}
+\subtitle{Service Mesh \& Deployment Strategies}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the Kubernetes Networking Model and CNI plugins.
+            \item \textbf{C2} - Explain Service Mesh architecture (Sidecar Pattern).
+            \item \textbf{C3} - Compare Deployment Strategies: Rolling, Blue-Green, Canary.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Install and configure Istio Service Mesh.
+            \item \textbf{P2} - Implement a Canary Deployment with traffic splitting.
+            \item \textbf{P3} - Secure traffic using Network Policies.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Kubernetes Networking}
+
+\begin{frame}{}
+    \Large \centering Section 1: Kubernetes Networking Model
+\end{frame}
+
+\begin{frame}{The Flat Network Model}
+    Kubernetes imposes specific networking requirements:
+    
+    \begin{enumerate}
+        \item \textbf{Pod-to-Pod:} Every Pod can communicate with every other Pod without NAT.
+        \item \textbf{Node-to-Pod:} All Nodes can communicate with all Pods.
+        \item \textbf{IP Identity:} The IP a Pod sees itself as is the same IP others see it as.
+    \end{enumerate}
+
+    \begin{block}{CNI (Container Network Interface)}
+        Plugins that implement this logic.
+        Common plugins: \textbf{Flannel} (Simple overlay), \textbf{Calico} (BGP + Policies), \textbf{Cilium} (eBPF security).
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Network Policies}
+    By default, all traffic is allowed. \textbf{NetworkPolicies} act as an internal firewall.
+
+    \begin{minted}{yaml}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: database
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+      ports:
+        - port: 5432
+    \end{minted}
+    \textit{Only the backend can talk to the database on port 5432.}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Service Mesh (Istio)}
+
+\begin{frame}{}
+    \Large \centering Section 2: Service Mesh (Istio)
+\end{frame}
+
+\begin{frame}{What is a Service Mesh?}
+    
+    As microservices grow, managing communication becomes hard.
+    A \textbf{Service Mesh} adds a dedicated infrastructure layer for observing, securing, and controlling traffic.
+    
+    \begin{itemize}
+        \item \textbf{Data Plane:} Sidecar proxies (Envoy) injected alongside every container.
+        \item \textbf{Control Plane:} Manages configuration (Istiod).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Key Features of Istio}
+    \begin{itemize}
+        \item \textbf{Traffic Management:} Intelligent routing (A/B testing, Canary).
+        \item \textbf{Observability:} Automatic metrics, logs, and traces for all traffic.
+        \item \textbf{Security:} Automatic mutual TLS (mTLS) between services without code changes.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Deployment Strategies}
+
+\begin{frame}{}
+    \Large \centering Section 3: Deployment Strategies
+\end{frame}
+
+\begin{frame}{1. Rolling Updates (Default)}
+    Replaces Pods gradually. Zero downtime, but difficult to roll back instantly if bugs are found later.
+
+    \begin{minted}{yaml}
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 2        # Create 2 extra pods
+      maxUnavailable: 1  # Allow 1 pod to be down
+    \end{minted}
+\end{frame}
+
+\begin{frame}{2. Blue-Green Deployment}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Concept}
+            Run two identical environments:
+            \begin{itemize}
+                \item \textbf{Blue:} Current Live Version (v1)
+                \item \textbf{Green:} New Version (v2)
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{The Switch}
+            Update the \textbf{Service Selector} to point from Blue to Green.
+            \begin{itemize}
+                \item \textbf{Pros:} Instant rollback.
+                \item \textbf{Cons:} Requires double the resources.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{3. Canary Deployment}
+    
+    Gradually shift a small percentage of traffic to the new version before a full rollout.
+
+    \begin{itemize}
+        \item \textbf{Native K8s:} Hard to control precise percentages (based on replica count).
+        \item \textbf{Istio:} Precise traffic splitting (e.g., 95\% to stable, 5\% to canary).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Istio Traffic Splitting}
+    \begin{minted}{yaml}
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: myapp
+spec:
+  hosts:
+  - myapp
+  http:
+  - route:
+    - destination:
+        host: myapp
+        subset: v1
+      weight: 90
+    - destination:
+        host: myapp
+        subset: v2
+      weight: 10
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 4: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: Canary Rollout with Istio}
+    \begin{block}{Goal}
+        Deploy two versions of a web app and use Istio to route 10\% of traffic to the new version.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Install Istio on the cluster.
+        \item Deploy \texttt{myapp:v1} and \texttt{myapp:v2}.
+        \item Create \textbf{DestinationRules} to define subsets (v1, v2).
+        \item Create a \textbf{VirtualService} to split traffic 90/10.
+        \item Generate traffic and visualize the split in Kiali (Istio Dashboard).
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{CNI Plugins} enable the flat Pod network.
+        \item \textbf{Network Policies} secure internal traffic (allow-listing).
+        \item \textbf{Service Mesh} (Istio) moves traffic logic out of the app into sidecars.
+        \item \textbf{Blue-Green:} Safe, instant rollback, resource heavy.
+        \item \textbf{Canary:} Low risk, complex setup, great for production.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Observability, RBAC, and Production Best Practices.
+\end{frame}
+
+\end{document}

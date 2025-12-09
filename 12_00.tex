@@ -1,0 +1,276 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 5: Observability \& Security}
+\subtitle{Monitoring, RBAC, and Production Patterns}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the Pillars of Observability (Metrics, Logs, Traces).
+            \item \textbf{C2} - Configure RBAC (Roles, Bindings, Service Accounts).
+            \item \textbf{C3} - Apply Production Best Practices (Probes, Quotas, Security).
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Deploy Prometheus and Grafana for cluster monitoring.
+            \item \textbf{P2} - Create custom RBAC roles to restrict user access.
+            \item \textbf{P3} - Implement Liveness and Readiness probes.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Observability}
+
+\begin{frame}{}
+    \Large \centering Section 1: Observability (Prometheus \& Grafana)
+\end{frame}
+
+\begin{frame}{The Pillars of Observability}
+    \begin{itemize}
+        \item \textbf{Metrics:} Numerical data over time (e.g., CPU usage is 80\%). Best for trending and alerting.
+        \item \textbf{Logs:} Text records of events (e.g., "Error: DB connection failed"). Best for debugging specific errors.
+        \item \textbf{Traces:} The path of a request through microservices. Best for latency analysis.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Prometheus Architecture}
+    
+    \begin{block}{Pull Model}
+        Prometheus \textbf{scrapes} (pulls) metrics from targets at regular intervals (e.g., every 15s).
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Exporters:} Little binaries that expose metrics (e.g., \texttt{node-exporter} for hardware stats).
+        \item \textbf{Alertmanager:} Handles alerts sent by Prometheus (grouping, routing to Slack/Email).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Visualizing with Grafana}
+    Grafana queries Prometheus and displays beautiful dashboards.
+
+    \begin{minted}{json}
+// Example Panel Query (PromQL)
+{
+  "expr": "sum(rate(container_cpu_usage_seconds_total[5m])) by (pod)",
+  "legendFormat": "{{pod}}",
+  "title": "CPU Usage per Pod"
+}
+    \end{minted}
+
+    \textit{Common Stack: Kube-Prometheus-Stack (Helm Chart).}
+\end{frame}
+
+%------------------------------------------------
+
+\section{RBAC (Role-Based Access Control)}
+
+\begin{frame}{}
+    \Large \centering Section 2: RBAC (Role-Based Access Control)
+\end{frame}
+
+\begin{frame}{RBAC Core Concepts}
+    Who can do what?
+    
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Subject}
+            A User, Group, or \textbf{Service Account} (application identity).
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Role}
+            A set of permissions (verbs) on resources.
+            \textit{"Can GET Pods", "Can DELETE Secrets"}.
+        \end{block}
+    \end{columns}
+
+    \vspace{1em}
+    \textbf{Binding:} Connecting a \textit{Subject} to a \textit{Role}.
+\end{frame}
+
+\begin{frame}[fragile]{Role vs. ClusterRole}
+    \begin{minted}{yaml}
+# Role: Namespaced (e.g., only in 'dev')
+kind: Role
+metadata: { namespace: dev, name: pod-reader }
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+
+# ClusterRole: Global (entire cluster)
+kind: ClusterRole
+metadata: { name: node-reader }
+rules:
+- apiGroups: [""]
+  resources: ["nodes"]
+  verbs: ["get", "list"]
+    \end{minted}
+    \textit{Use ClusterRoles sparingly!}.
+\end{frame}
+
+%------------------------------------------------
+
+\section{Security Best Practices}
+
+\begin{frame}{}
+    \Large \centering Section 3: Security Best Practices
+\end{frame}
+
+\begin{frame}{Pod Security Standards}
+    \begin{block}{Running as Root}
+        Avoid running containers as root. Use \texttt{securityContext} to enforce non-root users.
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Least Privilege:} Give Service Accounts only the RBAC permissions they strictly need.
+        \item \textbf{Read-Only Filesystem:} Mount root filesystem as read-only to prevent attackers from installing tools.
+        \item \textbf{Image Scanning:} Scan images for CVEs before deployment.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Production Operational Patterns}
+
+\begin{frame}{}
+    \Large \centering Section 4: Operational Patterns
+\end{frame}
+
+\begin{frame}[fragile]{Health Checks (Probes)}
+    K8s needs to know if your app is alive and ready to serve traffic.
+
+    \begin{minted}{yaml}
+spec:
+  containers:
+  - name: webapp
+    # Kills and restarts the pod if this fails
+    livenessProbe:
+      httpGet: { path: /healthz, port: 8080 }
+      initialDelaySeconds: 30
+      
+    # Removes pod from Load Balancer if this fails
+    readinessProbe:
+      httpGet: { path: /ready, port: 8080 }
+      initialDelaySeconds: 5
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Resource Quotas}
+    Prevent one team from hogging the entire cluster.
+
+    \begin{minted}{yaml}
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: team-quota
+  namespace: team-a
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "4"
+    requests.memory: "8Gi"
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Capstone Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 5: Capstone Project
+\end{frame}
+
+\begin{frame}{Activity: The Production Stack}
+    \begin{block}{Goal}
+        Deploy a "Production-Ready" application integrating all course concepts.
+    \end{block}
+
+    \textbf{Checklist:}
+    \begin{enumerate}
+        \item Deploy a multi-tier app (Frontend/Backend/DB).
+        \item Configure \textbf{Persistent Storage} for the DB.
+        \item Set up \textbf{HPA} for the Frontend.
+        \item Apply \textbf{Network Policies} to isolate the DB.
+        \item Configure \textbf{Liveness/Readiness Probes}.
+        \item Deploy \textbf{Prometheus/Grafana} and view metrics.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Course Summary}
+    \begin{itemize}
+        \item \textbf{Fundamentals:} Pods, Deployments, Services.
+        \item \textbf{State management:} StatefulSets, PVs, PVCs.
+        \item \textbf{Scalability:} HPA, Cluster Autoscaler.
+        \item \textbf{Advanced Networking:} Ingress, Service Mesh.
+        \item \textbf{Ops:} Observability, Security, RBAC.
+    \end{itemize}
+    
+    
+\end{frame}
+
+\end{document}

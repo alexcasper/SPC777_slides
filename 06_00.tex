@@ -1,0 +1,299 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} % Ensure this points to where your .sty files are
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 6: CI/CD \& Security}
+\subtitle{Automating and Hardening Docker Workflows}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the role of Docker in CI/CD pipelines.
+            \item \textbf{C2} - Learn strategies for managing secrets (API keys, passwords).
+            \item \textbf{C3} - Explore advanced image optimization (Distroless/Scratch).
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Create a GitHub Actions workflow to build and push images.
+            \item \textbf{P2} - Automate vulnerability scanning with Docker Scout/Trivy.
+            \item \textbf{P3} - Implement Healthchecks in Dockerfiles.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Docker in CI/CD}
+
+\begin{frame}{}
+    \Large \centering Section 1: Docker in CI/CD (GitHub Actions)
+\end{frame}
+
+\begin{frame}{The Automation Problem}
+    \begin{alertblock}{Manual Workflow}
+        1. Code changes $\rightarrow$ 2. Developer runs `docker build` $\rightarrow$ 3. Developer runs `docker push`.
+    \end{alertblock}
+    
+    \textbf{Risks:}
+    \begin{itemize}
+        \item "It works on my machine" issues.
+        \item Forgot to run tests before pushing.
+        \item Inconsistent version tagging.
+    \end{itemize}
+
+    \begin{block}{The Solution: CI/CD}
+        Use a Continuous Integration server (GitHub Actions, GitLab CI, Jenkins) to build the image automatically on every commit.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{GitHub Actions Example}
+    Create \texttt{.github/workflows/docker.yml}:
+
+    \begin{minted}{yaml}
+name: Docker Build & Push
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Login to Docker Hub
+      uses: docker/login-action@v2
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
+    
+    - name: Build and push
+      uses: docker/build-push-action@v4
+      with:
+        push: true
+        tags: myuser/myapp:latest, myuser/myapp:${{ github.sha }}
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Secrets Management}
+
+\begin{frame}{}
+    \Large \centering Section 2: Secrets Management
+\end{frame}
+
+\begin{frame}[fragile]{The Wrong Way}
+    \begin{alertblock}{DANGER}
+        NEVER put secrets inside your Dockerfile or source code.
+    \end{alertblock}
+
+    \begin{minted}{dockerfile}
+# BAD PRACTICE!
+ENV DB_PASSWORD=super_secret_password
+COPY config_with_api_keys.json .
+    \end{minted}
+
+    \textbf{Why?} 
+    \begin{itemize}
+        \item `docker history` reveals the `ENV` command.
+        \item Anyone with the image has your secrets.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{The Right Way: Injection}
+    \begin{block}{Runtime Injection}
+        Secrets should be injected only when the container \textbf{starts}.
+    \end{block}
+
+    \begin{enumerate}
+        \item \textbf{Environment Variables (Runtime):}
+        \texttt{docker run -e DB\_PASS=\$MY\_SECRET ...}
+        
+        \item \textbf{Volume Mounts:}
+        Mount a file containing the secret into the container at runtime.
+        
+        \item \textbf{Orchestrator Secrets:}
+        Docker Swarm / Kubernetes have native "Secret" objects that mount files securely into memory (`/run/secrets/`).
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Advanced Optimization}
+
+\begin{frame}{}
+    \Large \centering Section 3: Advanced Optimization
+\end{frame}
+
+\begin{frame}{Distroless Images}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Standard Images}
+            (e.g., `ubuntu`, `python`) contain shells, package managers, and binaries you don't need in production.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Distroless Images}
+            (Google) contain \textbf{only} the application and its runtime dependencies. No shell, no package manager.
+        \end{block}
+    \end{columns}
+    
+    \vspace{1em}
+    \textbf{Benefits:} Smaller size, smaller attack surface (hackers can't run `bash` because it doesn't exist).
+\end{frame}
+
+\begin{frame}[fragile]{From Scratch}
+    For compiled languages (Go, Rust, C++), you can use the empty `scratch` image.
+
+    \begin{minted}{dockerfile}
+FROM golang:1.19 AS builder
+# ... build steps ...
+RUN go build -o /app/main
+
+# Final Stage
+FROM scratch
+COPY --from=builder /app/main /main
+CMD ["/main"]
+    \end{minted}
+    
+    \textit{Result: An image that is literally just the size of your binary.}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Production Health}
+
+\begin{frame}{}
+    \Large \centering Section 4: Production Health
+\end{frame}
+
+\begin{frame}[fragile]{HEALTHCHECK Instruction}
+    Docker can periodically check if your application is actually "alive", not just if the process is running.
+
+    \begin{minted}{dockerfile}
+# Check every 30s, timeout after 3s, fail after 3 retries
+HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
+  CMD curl -f http://localhost:5000/health || exit 1
+    \end{minted}
+
+    \begin{itemize}
+        \item \texttt{docker ps} will show status: \texttt{(healthy)} or \texttt{(unhealthy)}.
+        \item Essential for auto-healing orchestrators.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Graceful Shutdowns}
+    \begin{block}{SIGTERM vs SIGKILL}
+        When you run `docker stop`:
+    \end{block}
+    
+    \begin{enumerate}
+        \item Docker sends \textbf{SIGTERM} signal to PID 1.
+        \item Your app should catch this, finish current requests, close DB connections, and exit.
+        \item If app doesn't exit in 10s, Docker sends \textbf{SIGKILL} (force kill).
+    \end{enumerate}
+
+    \textbf{Tip:} Ensure your app handles system signals correctly to prevent data corruption.
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: The CI/CD Pipeline}
+    \begin{block}{Goal}
+        Fork a repo, add a Dockerfile, and create a GitHub Action that pushes to Docker Hub automatically.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Create a GitHub Repo.
+        \item Add your Python app and Dockerfile.
+        \item Add Docker Hub credentials to GitHub Secrets.
+        \item Add the `.github/workflows/docker.yml` file.
+        \item Push a change to `main` and watch the "Actions" tab build your image.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Course Conclusion}
+    \textbf{You have graduated from Docker Fundamentals!}
+    
+    \vspace{1em}
+    \begin{itemize}
+        \item You can build custom images.
+        \item You can manage persistent data.
+        \item You can orchestrate stacks with Compose.
+        \item You can automate builds with CI/CD.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textit{Next Steps: Kubernetes (K8s) or Serverless Containers.}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,385 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} % Ensure this points to where your .sty files are
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 3: Managing Containers, Ports, and Volumes}
+\subtitle{Networking and Data Persistence}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Expose and map container ports to host systems. 
+           \item \textbf{C2} - Understand persistence and volume types (Named vs Bind). 
+           \item \textbf{C3} - Understand security best practices for volumes (Read-Only). 
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+           \item \textbf{P1} - Persist data using Docker volumes. 
+           \item \textbf{P2} - Share data between containers and the host.
+           \item \textbf{P3} - Monitor container resource usage and logs.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Port Mapping and Exposure}
+
+\begin{frame}{}
+    \Large \centering Section 1: Port Mapping and Exposure
+\end{frame}
+
+\begin{frame}{Exposing vs. Publishing}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{EXPOSE (Dockerfile)}
+            Functions as documentation.It tells the user which ports the application listens on, but does \textbf{not} open them to the host. 
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Publish (-p Flag)}
+           Actually maps a port on the host machine to a port inside the container during runtime.
+        \end{block}
+    \end{columns}
+    
+    \vspace{1em}
+    \begin{alertblock}{Syntax}
+        \texttt{-p <host\_port>:<container\_port>}
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Port Mapping Examples}
+    \begin{minted}{bash}
+# Map host port 8080 to container port 80
+docker run -p 8080:80 nginx
+
+# Map specific IP (localhost only)
+docker run -p 127.0.0.1:8080:80 nginx
+
+# Automatic mapping (random high port on host)
+docker run -P nginx
+    \end{minted}
+
+    \begin{itemize}
+       \item Multiple ports can be mapped by repeating the \texttt{-p} flag. 
+       \item Support for UDP is available (e.g., \texttt{53:53/udp}).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Verifying Ports}
+   To verify which ports are mapped, use the \texttt{docker port} command.
+
+    \begin{minted}{bash}
+$ docker port my-web-server
+
+# Output:
+# 80/tcp -> 0.0.0.0:8080
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Docker Volumes}
+
+\begin{frame}{}
+    \Large \centering Section 2: Docker Volumes and Persistence
+\end{frame}
+
+\begin{frame}{The Persistence Problem}
+    \begin{alertblock}{Ephemeral Nature}
+        Containers are ephemeral by design.When a container is deleted, any data written inside its filesystem is lost. 
+    \end{alertblock}
+
+    \begin{block}{The Solution}
+       \textbf{Volumes} allow data to exist outside the container's lifecycle, enabling persistence and data sharing. 
+    \end{block}
+\end{frame}
+
+\begin{frame}{Volume Types}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{1. Named Volumes}
+            \begin{itemize}
+                \item Managed by Docker.
+                \item Stored in Docker's storage area (e.g., \texttt{/var/lib/docker/volumes}).
+               \item Best for database data and portability. 
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{2. Bind Mounts}
+            \begin{itemize}
+                \item Maps a specific file or directory on the \textbf{host} machine to the container.
+                \item Dependent on the host's directory structure.
+               \item Best for development (e.g., live code reloading). 
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Creating Named Volumes}
+    \begin{minted}{bash}
+# 1. Create a volume explicitly
+docker volume create mydata
+
+# 2. Mount it to a container
+docker run -d -v mydata:/app/data myapp
+    \end{minted}
+
+    \begin{itemize}
+       \item If the volume \texttt{mydata} does not exist, Docker creates it automatically. 
+       \item \textbf{Anonymous Volumes}: Created if you don't provide a name (e.g., \texttt{-v /app/data}). 
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Using Bind Mounts}
+    \begin{minted}{bash}
+# Map absolute path on host to container path
+docker run -v /home/user/project:/app myapp
+
+# Use $(pwd) for current directory (Mac/Linux)
+docker run -v $(pwd):/app myapp
+    \end{minted}
+    
+    \begin{block}{Use Case}
+       Ideal for injecting source code into a container so you can edit locally and see changes instantly.
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Volume Management}
+
+\begin{frame}{}
+    \Large \centering Section 3: Volume Management
+\end{frame}
+
+\begin{frame}[fragile]{Essential Commands}
+    \begin{minted}{bash}
+# List all volumes
+docker volume ls
+
+# Inspect volume details (mount point, creation date)
+docker volume inspect <volume_name>
+
+# Remove a specific volume
+docker volume rm <volume_name>
+
+# Remove all unused volumes (Cleanup)
+docker volume prune
+    \end{minted}
+    
+   \textbf{Note:} You cannot remove a volume if a container is currently using it.
+\end{frame}
+
+\begin{frame}[fragile]{Read-Only Volumes}
+    \begin{block}{Security Best Practice}
+       If a container only needs to read data (e.g., configuration files) but not modify it, mount the volume as Read-Only.
+    \end{block}
+
+    \begin{minted}{bash}
+# Add :ro to the end of the mapping
+docker run -v $(pwd)/config:/app/config:ro myapp
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Logs and Monitoring}
+
+\begin{frame}{}
+    \Large \centering Section 4: Logs and Monitoring
+\end{frame}
+
+\begin{frame}[fragile]{Accessing Logs}
+   Essential for debugging why a web server or database failed to start.
+
+    \begin{minted}{bash}
+# View logs from the beginning
+docker logs <container_id>
+
+# Follow logs in real-time (like tail -f)
+docker logs -f <container_id>
+
+# Show only the last 100 lines
+docker logs --tail 100 <container_id>
+    \end{minted}
+\end{frame}
+
+\begin{frame}{Logging Best Practices}
+    \begin{block}{Stdout and Stderr}
+       Containerized applications should write logs to standard output (\texttt{stdout}) and standard error (\texttt{stderr}).
+    \end{block}
+    
+    \begin{itemize}
+        \item Do not write logs to internal files inside the container (they will be lost if the container is removed).
+       \item Docker captures stdout/stderr and manages them via the logging driver. 
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Resource Monitoring}
+    \begin{minted}{bash}
+# View live stream of container resource usage
+docker stats
+    \end{minted}
+
+    \begin{table}[]
+        \begin{tabular}{lllll}
+            \toprule
+            \textbf{CONTAINER} & \textbf{CPU \%} & \textbf{MEM USAGE} & \textbf{NET I/O} & \textbf{PIDS} \\
+            \midrule
+            nginx-web          & 0.05\%          & 12MiB / 2GiB       & 1kB / 2kB        & 2             \\
+            postgres-db        & 1.20\%          & 150MiB / 2GiB      & 10kB / 5kB       & 8             \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+    
+   Useful for identifying containers that are consuming too much memory or CPU.
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: Persistent Database}
+    \begin{block}{Goal}
+       Build a Postgres database container with a persistent volume, stop it, remove it, and verify the data survives.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Create a named volume.
+        \item Run Postgres mounting that volume.
+        \item Create a database table.
+        \item Delete the container.
+        \item Run a NEW container with the SAME volume.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Step 1 \& 2: Run Postgres}
+    \begin{minted}{bash}
+# Create volume
+docker volume create pgdata
+
+# Run Postgres
+# -e sets the password environment variable
+docker run -d \
+  --name db-v1 \
+  -e POSTGRES_PASSWORD=secret \
+  -v pgdata:/var/lib/postgresql/data \
+  postgres
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Step 3: Add Data}
+    \begin{minted}{bash}
+# Exec into the container
+docker exec -it db-v1 bash
+
+# Inside container: connect to DB
+psql -U postgres
+
+# SQL commands
+CREATE TABLE tests (id serial PRIMARY KEY, name VARCHAR (50));
+INSERT INTO tests (name) VALUES ('Persistence Check');
+\q
+exit
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Step 4 \& 5: Verify Persistence}
+    \begin{minted}{bash}
+# Stop and remove the old container
+docker rm -f db-v1
+
+# Start a NEW container attached to the SAME volume
+docker run -d \
+  --name db-v2 \
+  -e POSTGRES_PASSWORD=secret \
+  -v pgdata:/var/lib/postgresql/data \
+  postgres
+
+# Check if data exists
+docker exec -it db-v2 psql -U postgres -c "SELECT * FROM tests;"
+    \end{minted}
+   \textit{You should see "Persistence Check" in the output.} 
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Ports:} Use \texttt{-p host:container} to publish ports;\texttt{EXPOSE} is just documentation. 
+       \item \textbf{Volumes:} Decouple data from the container lifecycle. 
+       \item \textbf{Named Volumes:} Best for persistence and databases. 
+       \item \textbf{Bind Mounts:} Best for injecting source code during development.
+       \item \textbf{Monitoring:} Use \texttt{docker logs} and \texttt{docker stats} to observe container health.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Docker Compose for Multi-Container Applications.
+\end{frame}
+
+\end{document}

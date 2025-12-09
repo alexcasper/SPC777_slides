@@ -1,0 +1,458 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+
+% Note: Ensure beamercolorthemeqmul.sty, beamerfontthemeqmul.sty, 
+% beamerinnerthemeqmul.sty, and beamerthemeqmul.sty are in the same directory.
+\usepackage{substr}
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 1: Docker Fundamentals}
+\subtitle{Getting Started with Containerization}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand containerization concepts and Docker's role in modern software development.
+            \item \textbf{C2} - Install and configure Docker on local systems.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Execute basic Docker commands and interact with containers.
+            \item \textbf{P2} - Run pre-built images from Docker Hub.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Introduction to Containerization}
+
+\begin{frame}{}
+    \Large \centering Section 1: Introduction to Containerization
+\end{frame}
+
+\begin{frame}{What is a Container?}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{The Problem}
+            "It works on my machine!" 
+            \vspace{0.5em}
+            
+            Software often fails when moving between environments (dev, test, prod) due to differences in OS versions, libraries, or dependencies.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{The Solution: Containers}
+            A container packages code and all its dependencies (libraries, settings, tools) into a single, standard unit.
+        \end{block}
+    \end{columns}
+    
+    \vspace{1em}
+    \begin{alertblock}{Key Benefit}
+        Containers run quickly and reliably from one computing environment to another.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Containers vs. Virtual Machines}
+    \begin{block}{Virtual Machines (VMs)}
+        \begin{itemize}
+            \item Emulate physical hardware.
+            \item Include a \textbf{full Operating System} (Guest OS).
+            \item Heavyweight: Slow to boot, uses significant RAM/CPU.
+        \end{itemize}
+    \end{block}
+
+    \begin{block}{Containers}
+        \begin{itemize}
+            \item Share the host machine's OS kernel.
+            \item Isolate the application processes.
+            \item Lightweight: Starts in seconds, uses minimal resources.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{Docker Architecture}
+    \begin{block}{The Docker Engine}
+        A client-server application with these major components:
+    \end{block}
+    \begin{itemize}
+        \item \textbf{Server (Daemon):} The `dockerd` process that creates and manages objects (images, containers, networks).
+        \item \textbf{REST API:} An interface used by programs to talk to the daemon.
+        \item \textbf{Client (CLI):} The `docker` command line tool you use to issue commands.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Core Concepts}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Image}
+            A read-only template or "blueprint" with instructions for creating a Docker container.
+            \vspace{0.5em}
+            \textit{Think: The Class definition in OOP.}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Container}
+            A runnable instance of an image. You can create, start, stop, move, or delete a container using the API or CLI.
+            \vspace{0.5em}
+            \textit{Think: An Object instance in OOP.}
+        \end{block}
+    \end{columns}
+    
+    \vspace{1em}
+    \begin{block}{Registry}
+        A repository for storing Docker images (e.g., Docker Hub).
+    \end{block}
+\end{frame}
+
+
+%------------------------------------------------
+
+\section{Docker Installation and Setup}
+
+\begin{frame}{}
+    \Large \centering Section 2: Docker Installation and Setup
+\end{frame}
+
+\begin{frame}{Installing Docker}
+    \begin{block}{Docker Desktop}
+        For this course, we use \textbf{Docker Desktop}. It provides an easy-to-use GUI and manages the Docker engine for you.
+    \end{block}
+    
+    \begin{itemize}
+        \item \textbf{Windows:} Requires WSL2 (Windows Subsystem for Linux) backend for best performance.
+        \item \textbf{Mac:} Native application (supports Intel and Apple Silicon).
+        \item \textbf{Linux:} Docker Engine is installed directly on the host.
+    \end{itemize}
+
+    \begin{alertblock}{Action}
+        Download from \url{https://www.docker.com/products/docker-desktop/}
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Verifying Installation}
+    Once installed, open your terminal (Command Prompt, PowerShell, or Terminal) and verify Docker is running.
+
+    \begin{minted}{bash}
+# Check the version of Docker installed
+docker --version
+
+# View detailed information about the Docker installation
+docker info
+    \end{minted}
+
+    \begin{block}{Troubleshooting}
+        If you see "Cannot connect to the Docker daemon", ensure the Docker Desktop application is open and running in the background.
+    \end{block}
+\end{frame}
+
+
+%------------------------------------------------
+
+\section{Working with Docker Images}
+
+\begin{frame}{}
+    \Large \centering Section 3: Working with Docker Images
+\end{frame}
+
+\begin{frame}[fragile]{Finding Images}
+    \begin{block}{Docker Hub}
+        The default registry where Docker looks for images. It contains official images (like python, node, ubuntu) and community images.
+    \end{block}
+
+    \begin{minted}{bash}
+# Search for images in the CLI
+docker search ubuntu
+
+# Or browse https://hub.docker.com/
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Pulling Images}
+    To run a container, you first need the image locally. The \texttt{pull} command downloads it from the registry.
+
+    \begin{minted}{bash}
+# Pull the latest Ubuntu image
+docker pull ubuntu
+
+# Pull a specific version (tag)
+docker pull python:3.9-slim
+    \end{minted}
+
+    \begin{alertblock}{Tags}
+        Images have "tags" to denote versions (e.g., \texttt{3.9-slim}, \texttt{latest}). If you don't specify a tag, Docker assumes \texttt{:latest}.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Managing Local Images}
+    \begin{minted}{bash}
+# List all images on your local machine
+docker images
+
+# Example Output:
+# REPOSITORY   TAG       IMAGE ID       CREATED       SIZE
+# ubuntu       latest    ba6acccedd29   2 weeks ago   72.8MB
+# python       3.9-slim  5d1c25513227   3 days ago    125MB
+    \end{minted}
+
+    \begin{block}{Image Layers}
+        Images are built in layers. When you pull an image, you might see multiple "Pull complete" lines. This efficiency allows Docker to reuse layers between images.
+    \end{block}
+\end{frame}
+
+
+%------------------------------------------------
+
+\section{Running Containers}
+
+\begin{frame}{}
+    \Large \centering Section 4: Running Containers
+\end{frame}
+
+\begin{frame}[fragile]{The \texttt{run} Command}
+    The \texttt{docker run} command is the primary way to launch containers.
+
+    \begin{minted}{bash}
+# Basic syntax
+docker run [OPTIONS] IMAGE [COMMAND] [ARG...]
+    \end{minted}
+
+    \begin{block}{What happens when you run this?}
+        1. Docker checks if the image exists locally.
+        2. If not, it pulls it from the registry.
+        3. It creates a new container from that image.
+        4. It executes the specified command inside the container.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Hello World}
+    \begin{minted}{bash}
+# The classic test
+docker run hello-world
+    \end{minted}
+
+    \begin{itemize}
+        \item This container prints a welcome message and then immediately exits.
+        \item This confirms your installation is working correctly and can talk to Docker Hub.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Interactive Mode}
+    By default, containers might exit immediately if they don't have a long-running process. To "go inside" a container, we use flags.
+
+    \begin{block}{Key Flags}
+        \begin{itemize}
+            \item \texttt{-i} (Interactive): Keep STDIN open even if not attached.
+            \item \texttt{-t} (TTY): Allocate a pseudo-TTY (makes it look like a terminal).
+        \end{itemize}
+    \end{block}
+
+    \begin{minted}{bash}
+# Run Ubuntu and drop into a bash shell
+docker run -it ubuntu bash
+    \end{minted}
+    \textit{You are now inside the Linux container! Type `ls` or `whoami`. Type `exit` to leave.}
+\end{frame}
+
+\begin{frame}[fragile]{Detached Mode}
+    For web servers or databases, we usually want them running in the background.
+
+    \begin{block}{The \texttt{-d} Flag}
+        Runs the container in the background and prints the Container ID.
+    \end{block}
+
+    \begin{minted}{bash}
+# Run NGINX web server in the background
+docker run -d nginx
+    \end{minted}
+
+    \begin{alertblock}{Note}
+        The container is running, but you won't see its output on your console.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Listing Containers}
+    How do you know what is running?
+
+    \begin{minted}{bash}
+# List currently running containers
+docker ps
+
+# List ALL containers (including stopped ones)
+docker ps -a
+    \end{minted}
+
+    \begin{block}{Output columns}
+        \textbf{CONTAINER ID}: Unique short ID.\\
+        \textbf{IMAGE}: The image used.\\
+        \textbf{STATUS}: Up (running) or Exited (stopped).\\
+        \textbf{NAMES}: Randomly generated name (e.g., \textit{boring\_wozniak}) if you didn't provide one.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Managing Container Lifecycle}
+    You interact with specific containers using their ID or Name.
+
+    \begin{minted}{bash}
+# Stop a running container
+docker stop <container_id_or_name>
+
+# Start a stopped container
+docker start <container_id_or_name>
+
+# Remove a stopped container (deletes the instance)
+docker rm <container_id_or_name>
+    \end{minted}
+
+    \begin{alertblock}{Cleanup}
+        Containers take up disk space. Use \texttt{docker rm} to delete ones you no longer need.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Viewing Logs}
+    If a container is running in detached mode (\texttt{-d}), how do you see output/errors?
+
+    \begin{minted}{bash}
+# View the logs of a container
+docker logs <container_name>
+
+# Follow the logs in real-time (like tail -f)
+docker logs -f <container_name>
+    \end{minted}
+    
+    \begin{block}{Use Case}
+        Essential for debugging why a web server or database failed to start.
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Exercise: The Container Lifecycle}
+    \begin{block}{Goal}
+        We will pull a lightweight Linux image (Alpine), create a file inside it, stop it, and verify the ephemeral nature of containers.
+    \end{block}
+    
+    \begin{enumerate}
+        \item Pull the \texttt{alpine} image.
+        \item Run it interactively.
+        \item Create a file inside.
+        \item Exit and remove the container.
+        \item Run a new alpine container and check for the file.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Step-by-Step}
+    \begin{minted}{bash}
+# 1. Pull image
+docker pull alpine
+
+# 2. Run interactively
+docker run -it alpine sh
+
+# 3. Inside the container:
+/ # echo "Hello Docker" > test.txt
+/ # cat test.txt
+/ # exit
+
+# 4. Clean up
+# Find the ID of the container you just exited
+docker ps -a 
+docker rm <container_id>
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{The Ephemeral Verification}
+    \begin{minted}{bash}
+# 5. Run a NEW container
+docker run -it alpine sh
+
+# Check for the file
+/ # cat test.txt
+# Error: No such file or directory
+    \end{minted}
+
+    \begin{alertblock}{Conclusion}
+        Containers are \textbf{ephemeral}. When you delete a container, any data written inside it (that wasn't stored in a volume) is lost. A new container starts fresh from the image blueprint.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Containers} provide isolated, portable environments.
+        \item \textbf{Images} are the read-only blueprints.
+        \item \textbf{Docker CLI} is your tool for managing the daemon.
+        \item \textbf{Lifecycle:} \texttt{pull} $\rightarrow$ \texttt{run} $\rightarrow$ \texttt{stop} $\rightarrow$ \texttt{rm}.
+        \item Use \texttt{-it} for interactive sessions and \texttt{-d} for background tasks.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Creating Custom Images and Dockerfiles.
+\end{frame}
+
+\end{document}

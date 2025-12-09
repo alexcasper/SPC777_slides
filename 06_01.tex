@@ -1,0 +1,261 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 6: CI/CD \& Best Practices}
+\subtitle{Environments, Testing, and Automation}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Manage multiple environments (Workspaces vs. Directories).
+            \item \textbf{C2} - Understand validation and testing strategies.
+            \item \textbf{C3} - Integrate Terraform into CI/CD pipelines (GitHub Actions).
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Use Terraform Workspaces to isolate state.
+            \item \textbf{P2} - Run static analysis tools (\texttt{tflint}, \texttt{tfsec}).
+            \item \textbf{P3} - Build a deployment pipeline that runs Plan and Apply.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Environments}
+
+\begin{frame}{}
+    \Large \centering Section 1: Multi-Environment Management
+\end{frame}
+
+\begin{frame}{Workspaces}
+    \begin{block}{Concept}
+        Terraform Workspaces allow you to use the \textit{same} configuration directory to manage \textit{multiple} distinct backend states (e.g., dev, staging, prod).
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Commands:}
+        \begin{itemize}
+            \item \texttt{terraform workspace new dev}
+            \item \texttt{terraform workspace select prod}
+        \end{itemize}
+        \item \textbf{Interpolation:} Use \texttt{terraform.workspace} in your code to change logic.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Workspace Logic Example}
+    \begin{minted}{hcl}
+resource "aws_instance" "web" {
+  # If workspace is 'prod', use large instance, else micro
+  instance_type = terraform.workspace == "prod" ? "m5.large" : "t2.micro"
+  
+  tags = {
+    Environment = terraform.workspace
+  }
+}
+    \end{minted}
+   
+\end{frame}
+
+\begin{frame}{Directory Strategy (Alternative)}
+    Instead of workspaces, many teams prefer separate directories for clarity and safety.
+
+    \begin{block}{Structure}
+        \texttt{environments/}\\
+        \hspace{1em} \texttt{dev/main.tf} (Source: modules/app)\\
+        \hspace{1em} \texttt{prod/main.tf} (Source: modules/app)
+    \end{block}
+
+    \textit{Trade-off: More code duplication, but explicit isolation.}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Testing \& Validation}
+
+\begin{frame}{}
+    \Large \centering Section 2: Testing \& Validation
+\end{frame}
+
+\begin{frame}{Static Analysis}
+    Before deploying, validate code quality without creating resources.
+
+    \begin{itemize}
+        \item \textbf{terraform fmt:} Automatically fixes spacing and indentation.
+        \item \textbf{terraform validate:} Checks for syntax errors and valid argument references.
+        \item \textbf{tflint:} A linter that checks for cloud-specific issues (e.g., invalid instance types).
+        \item \textbf{tfsec / checkov:} Scans code for security risks (e.g., open security groups, unencrypted buckets).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Terraform Test (Native)}
+    Terraform 1.6+ includes a native testing framework.
+
+    \begin{minted}{hcl}
+# tests/website.tftest.hcl
+run "verify_instance_type" {
+  command = plan
+
+  assert {
+    condition     = aws_instance.web.instance_type == "t2.micro"
+    error_message = "Instance type must be t2.micro"
+  }
+}
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{CI/CD Integration}
+
+\begin{frame}{}
+    \Large \centering Section 3: CI/CD Integration
+\end{frame}
+
+\begin{frame}{The Pipeline Workflow}
+    
+    Automating Terraform removes "it works on my machine" issues.
+
+    \begin{enumerate}
+        \item \textbf{Pull Request:} Run \texttt{fmt}, \texttt{validate}, \texttt{tfsec}, and \texttt{plan}.
+        \item \textbf{Review:} Human approves the Plan output.
+        \item \textbf{Merge:} Pipeline runs \texttt{apply} to Main/Prod.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{GitHub Actions Example}
+    \begin{minted}{yaml}
+name: Terraform CI
+on: [push]
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hashicorp/setup-terraform@v2
+      
+      - name: Init
+        run: terraform init
+        
+      - name: Plan
+        run: terraform plan -out=tfplan
+        
+      - name: Apply
+        if: github.ref == 'refs/heads/main'
+        run: terraform apply -auto-approve tfplan
+    \end{minted}
+   
+\end{frame}
+
+%------------------------------------------------
+
+\section{Security Best Practices}
+
+\begin{frame}{}
+    \Large \centering Section 4: Security Best Practices
+\end{frame}
+
+\begin{frame}{Hardening Terraform}
+    \begin{itemize}
+        \item \textbf{Credential Management:} NEVER commit AWS keys. Use OIDC or environment variables in CI.
+        \item \textbf{State Security:} Encrypt state buckets and block public access. State contains secrets!.
+        \item \textbf{Least Privilege:} The CI runner should only have IAM permissions for the resources it manages.
+        \item \textbf{.gitignore:} Ensure \texttt{.tfvars}, \texttt{.terraform/}, and \texttt{*.tfstate} are ignored.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Capstone Project}
+
+\begin{frame}{}
+    \Large \centering Section 5: Capstone Project
+\end{frame}
+
+\begin{frame}{Activity: The Final Infrastructure}
+    \begin{block}{Goal}
+        Build a production-ready, multi-environment infrastructure pipeline.
+    \end{block}
+
+    \textbf{Requirements:}
+    \begin{enumerate}
+        \item Create a reusable \textbf{Module} for a web app (EC2 + SG).
+        \item Configure \textbf{Remote State} (S3 + DynamoDB).
+        \item Create \textbf{Dev} and \textbf{Prod} workspaces.
+        \item Write a \textbf{GitHub Actions} workflow to plan and apply on push.
+        \item Deploy the stack and verify the pipeline succeeds.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Course Summary}
+    \begin{itemize}
+        \item \textbf{IaC:} Defined infrastructure in HCL.
+        \item \textbf{Core:} Mastered resources, variables, and outputs.
+        \item \textbf{State:} Secured collaboration with remote backends.
+        \item \textbf{Modules:} Scaled using reusable components.
+        \item \textbf{Automation:} Implemented robust CI/CD pipelines.
+    \end{itemize}
+    
+\end{frame}
+
+\end{document}

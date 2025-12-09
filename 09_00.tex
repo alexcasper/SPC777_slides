@@ -1,0 +1,312 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 2: Workload Management}
+\subtitle{Deployments, StatefulSets, and Networking}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Master Deployments and ReplicaSets for stateless apps.
+            \item \textbf{C2} - Understand StatefulSets for stateful applications (DBs).
+            \item \textbf{C3} - Configure Networking (Services and Ingress).
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Deploy applications on EKS, AKS, or GKE.
+            \item \textbf{P2} - Manage configuration using ConfigMaps and Secrets.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Workload Controllers}
+
+\begin{frame}{}
+    \Large \centering Section 1: Workload Controllers (Deployments vs. StatefulSets)
+\end{frame}
+
+\begin{frame}[fragile]{Deployments (Stateless)}
+    \begin{block}{ReplicaSets}
+        Deployments manage \textbf{ReplicaSets}, which ensure a specified number of Pod replicas are running at all times.
+    \end{block}
+
+    \begin{minted}{yaml}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: nginx
+  template: # The Pod Template
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.14.2
+    \end{minted}
+\end{frame}
+
+\begin{frame}{StatefulSets (Stateful)}
+    
+    \begin{block}{The Problem with Deployments}
+        Deployments treat Pods as interchangeable (cattle).
+        Databases need:
+        \begin{itemize}
+            \item Stable network identity (e.g., \texttt{db-0}, \texttt{db-1}).
+            \item Ordered deployment and scaling.
+            \item Persistent storage unique to each replica.
+        \end{itemize}
+    \end{block}
+
+    \begin{alertblock}{Solution}
+        Use a \textbf{StatefulSet} for databases (Postgres, Mongo, Cassandra).
+        It guarantees the ordering and uniqueness of these Pods.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Networking: Services \& Ingress}
+
+\begin{frame}{}
+    \Large \centering Section 2: Services and Ingress
+\end{frame}
+
+\begin{frame}{Service Types}
+    \begin{block}{ClusterIP (Default)}
+        Exposes the Service on a cluster-internal IP. Reachable only within the cluster.
+    \end{block}
+
+    \begin{block}{NodePort}
+        Exposes the Service on each Node's IP at a static port. Accessible externally via \texttt{<NodeIP>:<NodePort>}.
+    \end{block}
+
+    \begin{block}{LoadBalancer}
+        Exposes the Service externally using a cloud provider's Load Balancer (AWS ELB, Azure LB, GCP LB).
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Ingress}
+    
+    \begin{block}{HTTP Routing}
+        \textbf{Ingress} manages external access to the services in a cluster, typically HTTP/HTTPS.
+        It offers load balancing, SSL termination, and name-based virtual hosting.
+    \end{block}
+
+    \begin{minted}{yaml}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: minimal-ingress
+spec:
+  rules:
+  - host: myapp.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: my-service
+            port:
+              number: 80
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Managed Kubernetes}
+
+\begin{frame}{}
+    \Large \centering Section 3: Managed Kubernetes (EKS, AKS, GKE)
+\end{frame}
+
+\begin{frame}{Cloud Providers}
+    Why manage the Control Plane yourself when you can pay Amazon/Microsoft/Google to do it?
+
+    \begin{table}[]
+        \begin{tabular}{lp{10cm}}
+            \toprule
+            \textbf{Service} & \textbf{Characteristics} \\
+            \midrule
+            \textbf{AWS EKS} & Deep integration with AWS IAM and VPC. High availability control plane. \\
+            \textbf{Azure AKS} & Free control plane option. Strong integration with Active Directory. \\
+            \textbf{Google GKE} & Most mature. "Autopilot" mode manages worker nodes for you completely. \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}[fragile]{Deploying to the Cloud}
+    Once you have your \texttt{kubeconfig} file (via \texttt{aws eks update-kubeconfig} or \texttt{az aks get-credentials}), standard commands work everywhere:
+
+    \begin{minted}{bash}
+# Works on Minikube, EKS, AKS, and GKE alike!
+kubectl apply -f deployment.yaml
+kubectl apply -f service.yaml
+    \end{minted}
+
+    \begin{alertblock}{Cloud Integration}
+        When you create a service of type \texttt{LoadBalancer} on EKS/AKS/GKE, the cloud provider \textit{automatically} provisions a physical Load Balancer and assigns a public IP.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Configuration Management}
+
+\begin{frame}{}
+    \Large \centering Section 4: ConfigMaps and Secrets
+\end{frame}
+
+\begin{frame}{Decoupling Config from Code}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{ConfigMap}
+            Stores non-confidential data in key-value pairs.
+            \begin{itemize}
+                \item Environment variables
+                \item Config files (nginx.conf)
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Secret}
+            Stores sensitive data.
+            \begin{itemize}
+                \item Passwords
+                \item API Keys
+                \item TLS Certificates
+            \end{itemize}
+            \textit{Stored as base64 encoded strings.}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Using ConfigMaps}
+    \begin{minted}{yaml}
+# 1. Define the ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  db_host: "postgres-db"
+  log_level: "debug"
+
+---
+# 2. Inject it into a Pod
+env:
+  - name: DB_HOST
+    valueFrom:
+      configMapKeyRef:
+        name: app-config
+        key: db_host
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: Multi-Tier Deployment}
+    \begin{block}{Goal}
+        Deploy a "Guestbook" application with a Frontend (Stateless) and Redis Backend (Stateful).
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Create a \textbf{Deployment} for the PHP Frontend.
+        \item Create a \textbf{StatefulSet} (or Deployment) for the Redis Master.
+        \item Create \textbf{Services} to allow the Frontend to talk to Redis.
+        \item Create a \textbf{ConfigMap} to configure the UI color.
+        \item Expose the Frontend via \textbf{LoadBalancer} or NodePort.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Deployments} are for stateless apps; \textbf{StatefulSets} for databases.
+        \item \textbf{Services} provide stable networking (ClusterIP for internal, LoadBalancer for external).
+        \item \textbf{Ingress} acts as an HTTP router and entry point.
+        \item \textbf{Managed K8s} (EKS/AKS/GKE) simplifies cluster maintenance.
+        \item \textbf{ConfigMaps/Secrets} keep your container images generic and secure.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Storage, PVCs, and Scaling Strategies.
+\end{frame}
+
+\end{document}

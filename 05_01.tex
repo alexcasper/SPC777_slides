@@ -1,0 +1,274 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 5: Terraform Modules}
+\subtitle{Scalability, Reusability, and Organization}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the benefits of modular infrastructure (DRY Principle).
+            \item \textbf{C2} - Learn the structure of reusable modules.
+            \item \textbf{C3} - Explore the Terraform Registry for community modules.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Refactor existing code into a local module.
+            \item \textbf{P2} - Consume a module using inputs and outputs.
+            \item \textbf{P3} - Use a public module (e.g., AWS VPC) from the Registry.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Introduction to Modules}
+
+\begin{frame}{}
+    \Large \centering Section 1: Introduction to Modules
+\end{frame}
+
+\begin{frame}{What is a Module?}
+    
+    \begin{block}{Definition}
+        A module is a container for multiple resources that are used together.
+        \textit{Every} Terraform configuration has at least one module, known as the \textbf{Root Module}.
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Encapsulation:} Hide complexity behind a simple interface.
+        \item \textbf{Reusability:} Write code once, instantiate it many times (Dev, Staging, Prod).
+        \item \textbf{Standardization:} Ensure every team uses the same compliant S3 bucket configuration.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{The Blueprint Analogy}
+    Think of a Module as a \textbf{Function} or \textbf{Class} in programming.
+    
+    \begin{itemize}
+        \item \textbf{Input Variables} = Function Arguments.
+        \item \textbf{Resources} = Function Body.
+        \item \textbf{Outputs} = Return Values.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Creating Modules}
+
+\begin{frame}{}
+    \Large \centering Section 2: Creating Reusable Modules
+\end{frame}
+
+\begin{frame}{Directory Structure}
+    To create a module, simply create a new folder with standard Terraform files.
+
+    \begin{block}{Example Structure}
+        \texttt{modules/web-server/}\\
+        \hspace{1em} \texttt{main.tf} (The resources: EC2, SG)\\
+        \hspace{1em} \texttt{variables.tf} (The inputs: instance\_type)\\
+        \hspace{1em} \texttt{outputs.tf} (The returns: public\_ip)\\
+        \hspace{1em} \texttt{README.md} (Documentation)
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Defining the Module Interface}
+    \textbf{modules/web-server/variables.tf}
+    \begin{minted}{hcl}
+variable "environment" {
+  description = "Deployment environment (dev/prod)"
+  type        = string
+}
+
+variable "instance_size" {
+  default = "t2.micro"
+}
+    \end{minted}
+
+    \textbf{modules/web-server/main.tf}
+    \begin{minted}{hcl}
+resource "aws_instance" "app" {
+  ami           = "ami-12345"
+  instance_type = var.instance_size
+  tags          = { Env = var.environment }
+}
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Consuming Modules}
+
+\begin{frame}{}
+    \Large \centering Section 3: Consuming Modules
+\end{frame}
+
+\begin{frame}[fragile]{The Module Block}
+    In your Root Module (\texttt{main.tf}), you call the module like this:
+
+    \begin{minted}{hcl}
+module "my_web_server" {
+  source = "./modules/web-server"  # Local Path
+  
+  # Passing values to input variables
+  environment   = "dev"
+  instance_size = "t2.small"
+}
+
+module "prod_web_server" {
+  source = "./modules/web-server"
+  
+  environment   = "prod"
+  instance_size = "m5.large"
+}
+    \end{minted}
+    \textit{Note: You must run \texttt{terraform init} after adding a module!}.
+\end{frame}
+
+\begin{frame}{Accessing Module Outputs}
+    If your module calculates a value (like an IP address), it must \textbf{output} it for the root module to see.
+
+    \begin{block}{Inside Module (outputs.tf)}
+        \texttt{output "id" \{ value = aws\_instance.app.id \}}
+    \end{block}
+
+    \begin{block}{Inside Root Module}
+        \texttt{module.my\_web\_server.id}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{The Registry}
+
+\begin{frame}{}
+    \Large \centering Section 4: The Terraform Registry
+\end{frame}
+
+\begin{frame}{Don't Reinvent the Wheel}
+    The \textbf{Terraform Registry} (\url{registry.terraform.io}) hosts thousands of community-verified modules.
+    
+    \begin{itemize}
+        \item \textbf{Verified Modules:} Maintained by partners (AWS, Google, Oracle).
+        \item \textbf{Community Modules:} Open source contributions.
+    \end{itemize}
+    
+    \textit{Example: Creating a full VPC with subnets, gateways, and routing tables is hard. Using the official VPC module is easy.}
+\end{frame}
+
+\begin{frame}[fragile]{Using a Public Module}
+    \begin{minted}{hcl}
+module "vpc" {
+  source  = "terraform-aws-modules/vpc/aws"
+  version = "5.0.0"  # Always pin the version!
+  
+  name = "my-vpc"
+  cidr = "10.0.0.0/16"
+  
+  azs             = ["us-east-1a", "us-east-1b"]
+  private_subnets = ["10.0.1.0/24", "10.0.2.0/24"]
+  public_subnets  = ["10.0.101.0/24", "10.0.102.0/24"]
+}
+    \end{minted}
+   
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Lab
+\end{frame}
+
+\begin{frame}{Activity: Modularize Infrastructure}
+    \begin{block}{Goal}
+        Refactor your EC2 code into a local module and use a public VPC module.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Create a folder \texttt{modules/ec2\_instance}.
+        \item Move your \texttt{aws\_instance} resource into it.
+        \item Create variables for \texttt{ami}, \texttt{type}, and \texttt{subnet\_id}.
+        \item In your root \texttt{main.tf}, delete the old resource.
+        \item Add the \texttt{terraform-aws-modules/vpc/aws} module to create a network.
+        \item Call your local \texttt{ec2\_instance} module, passing the subnet ID from the VPC module (\texttt{module.vpc.public\_subnets[0]}).
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Modules} are the primary unit of reuse in Terraform.
+        \item \textbf{Structure:} Define inputs (\texttt{variables.tf}), resources (\texttt{main.tf}), and returns (\texttt{outputs.tf}).
+        \item \textbf{Source:} Can be local paths (\texttt{./}) or remote (Git, Registry).
+        \item \textbf{Registry:} Use public modules to save time on complex setups (VPC, EKS, RDS).
+        \item \textbf{Best Practice:} Always pin module versions in production.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Multi-Environment Management \& CI/CD.
+\end{frame}
+
+\end{document}

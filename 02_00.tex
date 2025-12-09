@@ -1,0 +1,569 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+
+% Note: Ensure beamercolorthemeqmul.sty, beamerfontthemeqmul.sty, 
+% beamerinnerthemeqmul.sty, and beamerthemeqmul.sty are in the same directory.
+\usepackage{substr}
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 2: Creating Custom Images}
+\subtitle{Mastering Dockerfiles and Builds}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand Docker image layers and the build process.
+            \item \textbf{C2} - Write Dockerfiles using essential instructions.
+            \item \textbf{C3} - Implement basic security practices in images.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Build custom images from Dockerfiles.
+            \item \textbf{P2} - Manage image versions with tags.
+            \item \textbf{P3} - Optimize images using multi-stage builds.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Understanding Images and Layers}
+
+\begin{frame}{}
+    \Large \centering Section 1: Understanding Images and Layers
+\end{frame}
+
+\begin{frame}{What is a Docker Image?}
+    \begin{block}{Definition}
+        A Docker image is a lightweight, standalone, executable package of software that includes everything needed to run an application: code, runtime, system tools, system libraries, and settings.
+    \end{block}
+    
+    \begin{itemize}
+        \item Images are \textbf{immutable} (read-only).
+        \item Once built, an image cannot be changed; you must rebuild it to apply changes.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{The Concept of Layers}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Stacked Architecture}
+            Images are built up from a series of \textbf{layers}. Each instruction in a Dockerfile creates a new layer.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{itemize}
+            \item Layers are stacked on top of each other.
+            \item Each layer represents a set of filesystem changes (additions, deletions, modifications).
+            \item Docker uses a \textbf{Union File System} to merge these layers into a single view.
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Visualizing Layers}
+    Consider this simple Dockerfile:
+    
+    \begin{minted}{dockerfile}
+FROM ubuntu:20.04
+COPY . /app
+RUN make /app
+CMD python /app/app.py
+    \end{minted}
+    
+    \begin{alertblock}{Layer Breakdown}
+        \begin{enumerate}
+            \item \textbf{Layer 1:} Base Ubuntu OS files.
+            \item \textbf{Layer 2:} Adds files from your current directory.
+            \item \textbf{Layer 3:} Result of the build command.
+            \item \textbf{Layer 4:} Metadata about what command to run.
+        \end{enumerate}
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Layer Caching}
+    \begin{block}{Speeding up Builds}
+        When building an image, Docker looks for an existing image in its cache that can be reused.
+    \end{block}
+
+    \begin{itemize}
+        \item If a layer hasn't changed, Docker uses the cached version.
+        \item If a layer changes, \textbf{all subsequent layers} must be rebuilt.
+    \end{itemize}
+    
+    \begin{alertblock}{Optimization Tip}
+        Place instructions that change frequently (like copying source code) near the \textbf{bottom} of the Dockerfile. Place stable instructions (like installing OS dependencies) near the \textbf{top}.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Dockerfile Basics}
+
+\begin{frame}{}
+    \Large \centering Section 2: Dockerfile Basics
+\end{frame}
+
+\begin{frame}{What is a Dockerfile?}
+    \begin{block}{Configuration as Code}
+        A `Dockerfile` is a text document that contains all the commands a user could call on the command line to assemble an image.
+    \end{block}
+    
+    \begin{itemize}
+        \item No file extension (just `Dockerfile`).
+        \item Case-insensitive instructions, but \textbf{UPPERCASE} is the convention.
+        \item Executed sequentially from top to bottom.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: FROM}
+    \begin{block}{Purpose}
+        Initializes a new build stage and sets the \textbf{Base Image} for subsequent instructions.
+    \end{block}
+
+    \begin{minted}{dockerfile}
+# Start with a Node.js image
+FROM node:14
+
+# Start with a barebones Alpine Linux image
+FROM alpine:3.14
+    \end{minted}
+
+    \begin{itemize}
+        \item Every valid Dockerfile must start with a `FROM` instruction.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: WORKDIR}
+    \begin{block}{Purpose}
+        Sets the working directory for any `RUN`, `CMD`, `ENTRYPOINT`, `COPY` and `ADD` instructions that follow.
+    \end{block}
+
+    \begin{minted}{dockerfile}
+# Create /app directory and move into it
+WORKDIR /app
+
+# Subsequent commands happen inside /app
+COPY . . 
+    \end{minted}
+
+    \begin{alertblock}{Best Practice}
+        Always use absolute paths. Avoid `RUN cd /some/path`.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: COPY vs ADD}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{COPY}
+            Copies new files or directories from `<src>` and adds them to the filesystem of the container at the path `<dest>`.
+            \begin{minted}{dockerfile}
+COPY requirements.txt .
+            \end{minted}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{ADD}
+            Similar to COPY, but has extra features:
+            \begin{itemize}
+                \item Can copy from remote URLs.
+                \item Can automatically extract `tar` files.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+    
+    \vspace{1em}
+    \textbf{Recommendation:} Use \texttt{COPY} unless you explicitly need the auto-extraction features of \texttt{ADD}.
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: RUN}
+    \begin{block}{Purpose}
+        Executes any commands in a new layer on top of the current image and commits the results. Used for installing packages.
+    \end{block}
+
+    \begin{minted}{dockerfile}
+# Install python dependencies
+RUN pip install -r requirements.txt
+
+# Install system packages (Ubuntu/Debian)
+RUN apt-get update && apt-get install -y \
+    curl \
+    git
+    \end{minted}
+    
+    \begin{itemize}
+        \item Combine commands with `&&` to reduce the number of layers.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: ENV}
+    \begin{block}{Purpose}
+        Sets the environment variable `<key>` to the value `<value>`. These persist when a container is run from the image.
+    \end{block}
+
+    \begin{minted}{dockerfile}
+# Set application environment
+ENV NODE_ENV=production
+
+# Set database host (can be overridden at runtime)
+ENV DB_HOST=localhost
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: EXPOSE}
+    \begin{block}{Purpose}
+        Informs Docker that the container listens on the specified network ports at runtime.
+    \end{block}
+
+    \begin{minted}{dockerfile}
+# Documentation only! 
+# Does not actually publish the port.
+EXPOSE 80/tcp
+EXPOSE 3000
+    \end{minted}
+
+    \begin{alertblock}{Important}
+        `EXPOSE` functions as documentation between the person who builds the image and the person who runs the container. You still need `-p` to publish ports.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: CMD}
+    \begin{block}{Purpose}
+        Provides defaults for an executing container. There can only be one `CMD` instruction in a Dockerfile.
+    \end{block}
+
+    \begin{minted}{dockerfile}
+# Run python app
+CMD ["python", "app.py"]
+
+# Default command that can be overridden
+CMD ["npm", "start"]
+    \end{minted}
+
+    \begin{itemize}
+        \item If the user runs `docker run myimage bash`, the `CMD` is ignored and `bash` is run instead.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Instruction: ENTRYPOINT}
+    \begin{block}{Purpose}
+        Configures a container that will run as an executable.
+    \end{block}
+
+    \begin{minted}{dockerfile}
+# The container effectively BECOMES the 'git' command
+ENTRYPOINT ["git"]
+CMD ["--help"]
+    \end{minted}
+
+    \begin{itemize}
+        \item Arguments passed to `docker run` are appended to the `ENTRYPOINT`.
+        \item In the example above, `docker run myimage status` executes `git status`.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Building Images}
+
+\begin{frame}{}
+    \Large \centering Section 3: Building Images
+\end{frame}
+
+\begin{frame}[fragile]{The Build Command}
+    \begin{minted}{bash}
+docker build -t <name>:<tag> <context>
+    \end{minted}
+
+    \begin{block}{Components}
+        \begin{itemize}
+            \item \texttt{-t}: Tags the image with a name (and optional version).
+            \item \texttt{<context>}: Usually `.` (current directory). This tells Docker where to find files for `COPY`.
+        \end{itemize}
+    \end{block}
+
+    \begin{example}
+        \texttt{docker build -t myapp:v1.0 .}
+    \end{example}
+\end{frame}
+
+\begin{frame}[fragile]{The Build Context}
+    \begin{alertblock}{Warning}
+        When you run `docker build .`, the Docker CLI sends \textbf{everything} in the directory to the Docker Daemon.
+    \end{alertblock}
+
+    \begin{itemize}
+        \item Do not run builds from your root directory (`/`) or home folder (`~`).
+        \item Avoid including large files (ISOs, videos, `node_modules`) in the build context unless necessary.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{.dockerignore}
+    \begin{block}{Purpose}
+        A file named `.dockerignore` excludes files and directories from the build context (similar to `.gitignore`).
+    \end{block}
+
+    \begin{minted}{text}
+# .dockerignore example
+node_modules
+.git
+*.md
+.env
+    \end{minted}
+
+    \textbf{Benefits:} Faster builds, smaller build context, prevents secrets from accidentally being copied into the image.
+\end{frame}
+
+\begin{frame}[fragile]{Tagging Best Practices}
+    \begin{block}{Semantic Versioning}
+        Avoid relying solely on `:latest`.
+    \end{block}
+
+    \begin{minted}{bash}
+# Good
+docker build -t myapp:1.0.2 .
+docker build -t myapp:2023-10-15 .
+
+# Risky (for production)
+docker build -t myapp:latest .
+    \end{minted}
+
+    \begin{itemize}
+        \item Tagging ensures reproducibility. You know exactly what code is running in version `1.0.2`.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Advanced Concepts}
+
+\begin{frame}{}
+    \Large \centering Section 4: Advanced Concepts
+\end{frame}
+
+\begin{frame}{Multi-Stage Builds}
+    \begin{block}{The Problem}
+        Build tools (compilers, headers, SDKs) are large but only needed to create the executable. They bloat the final image.
+    \end{block}
+    
+    \begin{block}{The Solution}
+        Use multiple `FROM` statements in a single Dockerfile.
+        \begin{enumerate}
+            \item \textbf{Stage 1 (Builder):} Compile code, install dependencies.
+            \item \textbf{Stage 2 (Final):} Copy only the binary/artifacts from Stage 1.
+        \end{enumerate}
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Multi-Stage Build Example}
+    \begin{minted}{dockerfile}
+# --- Stage 1: Build ---
+FROM golang:1.16 AS builder
+WORKDIR /app
+COPY . .
+RUN go build -o myapp main.go
+
+# --- Stage 2: Run ---
+FROM alpine:latest
+WORKDIR /root/
+# Copy ONLY the executable from the builder stage
+COPY --from=builder /app/myapp .
+CMD ["./myapp"]
+    \end{minted}
+    
+    \textit{Result: A tiny image containing only Alpine and the binary.}
+\end{frame}
+
+\begin{frame}[fragile]{Security Basics: User}
+    \begin{alertblock}{Root Risk}
+        By default, Docker containers run as \textbf{root}. If a container is compromised, the attacker has root privileges inside the container (and potentially on the host).
+    \end{alertblock}
+
+    \begin{minted}{dockerfile}
+# Create a group and user
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+# Switch to this user
+USER appuser
+
+# Subsequent commands run as 'appuser'
+CMD ["python", "app.py"]
+    \end{minted}
+\end{frame}
+
+\begin{frame}{Security Basics: Vulnerability Scanning}
+    \begin{block}{Scan your images}
+        Images often contain outdated system libraries with known vulnerabilities (CVEs).
+    \end{block}
+    
+    \begin{itemize}
+        \item \textbf{Docker Scout / Scan:} Built-in tools to analyze images.
+        \item \textbf{Command:} `docker scout quickview <image_name>`
+        \item \textbf{Action:} Regularly update your base images (`FROM ubuntu:latest` to pull new patches).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: Containerizing a Web App}
+    \begin{block}{Goal}
+        Create a simple Python Flask application, containerize it, and run it.
+    \end{block}
+
+    \textbf{Files to create:}
+    \begin{enumerate}
+        \item \texttt{app.py} (The application)
+        \item \texttt{requirements.txt} (Dependencies)
+        \item \texttt{Dockerfile} (The blueprint)
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Step 1: Create Application Files}
+    \textbf{app.py}
+    \begin{minted}{python}
+from flask import Flask
+app = Flask(__name__)
+
+@app.route('/')
+def hello():
+    return "Hello from Docker!"
+
+if __name__ == "__main__":
+    app.run(host='0.0.0.0', port=5000)
+    \end{minted}
+
+    \textbf{requirements.txt}
+    \begin{minted}{text}
+flask
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Step 2: Write the Dockerfile}
+    Create a file named \texttt{Dockerfile} (no extension):
+
+    \begin{minted}{dockerfile}
+FROM python:3.9-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY . .
+
+EXPOSE 5000
+
+CMD ["python", "app.py"]
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Step 3: Build the Image}
+    Open your terminal in the directory containing these files.
+
+    \begin{minted}{bash}
+# Build the image with tag 'flask-demo'
+docker build -t flask-demo .
+
+# Verify it exists
+docker images
+    \end{minted}
+    
+    \begin{block}{Check}
+        Ensure you see the `flask-demo` image in the list.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Step 4: Run the Container}
+    \begin{minted}{bash}
+# Run the container mapping host port 8080 to container port 5000
+docker run -p 8080:5000 flask-demo
+    \end{minted}
+
+    \begin{enumerate}
+        \item Open your web browser.
+        \item Navigate to \url{http://localhost:8080}.
+        \item You should see "Hello from Docker!".
+    \end{enumerate}
+    
+    \textit{Press Ctrl+C in the terminal to stop the container.}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Layers:} Images are stacked changes; caching speeds up builds.
+        \item \textbf{Dockerfile:} The recipe for your image.
+        \item \textbf{Key Commands:} `FROM`, `COPY`, `RUN`, `CMD`, `WORKDIR`.
+        \item \textbf{Context:} The folder sent to the daemon during build.
+        \item \textbf{Multi-Stage:} Use intermediate stages to keep final images small.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Managing Containers, Ports, and Volumes.
+\end{frame}
+
+\end{document}
