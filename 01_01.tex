@@ -4,7 +4,9 @@
 \usetikzlibrary{shapes.geometric, arrows, positioning}
 \usepackage{substr}
 
-% Theme Path Configuration
+% ========================================
+% THEME SETUP
+% ========================================
 \makeatletter
 \def\input@path{{theme/}} 
 \makeatother
@@ -15,15 +17,15 @@
 \usepackage{minted}
 \usepackage{setspace}
 \usepackage{color}
-\usepackage{pifont}
+\usepackage{pifont} 
 
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 1: Infrastructure as Code}
-\subtitle{Terraform Fundamentals \& Workflow}
+\title{Docker Fundamentals}
+\subtitle{Containerization on Linux}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -31,30 +33,11 @@
     Queen Mary, University of London
 }
 \date{\today}
-
-%----------------------------------------------------------------------------------------
-%    PRESENTATION SLIDES
-%----------------------------------------------------------------------------------------
-
 \begin{document}
 
-% ========================================
-% TITLE SLIDE
-% ========================================
 \begin{frame}
     \titlepage
 \end{frame}
-
-% ========================================
-% OVERVIEW
-% ========================================
-\setbeamertemplate{section in toc}{%
-  \leavevmode%
-  \inserttocsection\par%
-}
-\setbeamertemplate{subsection in toc}{
-  \leavevmode
-  \inserttocsubsection\par}
 
 \begin{frame}{Overview}
     \tableofcontents
@@ -63,217 +46,177 @@
 %------------------------------------------------
 
 \begin{frame}{Learning Objectives}
-    \begin{block}{Session Objectives}    
+    \begin{block}{Conceptual Understanding}    
         \begin{itemize}
-            \item \textbf{C1} - Understand Infrastructure as Code (IaC) principles and benefits.
-            \item \textbf{C2} - Understand Terraform architecture (Providers, State, Core).
-            \item \textbf{C3} - Master the core Terraform workflow (Init, Plan, Apply, Destroy).
+            \item \textbf{C1} - Differentiate between the VM we built last session and Containers.
+            \item \textbf{C2} - Understand the Docker Daemon/Client architecture.
         \end{itemize}
     \end{block}
     \begin{block}{Practical Skills}    
         \begin{itemize}
-            \item \textbf{P1} - Install and configure Terraform and AWS CLI.
-            \item \textbf{P2} - Write basic HCL (HashiCorp Configuration Language).
-            \item \textbf{P3} - Provision an AWS S3 bucket using Terraform.
+            \item \textbf{P1} - Install Docker Engine on Ubuntu Linux.
+            \item \textbf{P2} - Pull images and run your first containers.
         \end{itemize}
     \end{block}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Introduction to IaC}
+\section{From VMs to Containers}
 
 \begin{frame}{}
-    \Large \centering Section 1: Introduction to Infrastructure as Code
+    \Large \centering Section 1: From VMs to Containers
 \end{frame}
 
-\begin{frame}{What is Infrastructure as Code (IaC)?}
-    
-    \begin{block}{Definition}
-        Managing and provisioning computer data centers through machine-readable definition files, rather than physical hardware configuration or interactive configuration tools.
-    \end{block}
-    
+\begin{frame}{Recap: The Virtual Machine}
+    In Session 0, we built a VM on Google Cloud.
     \begin{itemize}
-        \item \textbf{Version Control:} Track changes to infrastructure (Git).
-        \item \textbf{Reproducibility:} Build the exact same environment multiple times.
-        \item \textbf{Consistency:} Eliminate "configuration drift".
+        \item It has a full Operating System (Ubuntu).
+        \item It has dedicated resources (vCPU, RAM).
+        \item \textbf{Limitation:} If we want to run 10 microservices, creating 10 VMs is heavy and slow.
     \end{itemize}
 \end{frame}
 
-\begin{frame}{Imperative vs. Declarative}
+\begin{frame}{The Container Solution}
+    \begin{block}{Shared Kernel}
+        Instead of creating a new OS for every app, \textbf{Containers} share the OS Kernel of the host (your Ubuntu VM).
+    \end{block}
+
+    
+    \begin{table}
+    \centering
+    \begin{tabular}{lll}
+        \toprule
+        \textbf{Feature} & \textbf{VM (Session 0)} & \textbf{Container (Session 1)} \\
+        \midrule
+        \textbf{Isolation} & Hardware Level & Process Level \\
+        \textbf{Size} & Gigabytes & Megabytes \\
+        \textbf{Startup} & Minutes & Milliseconds \\
+        \bottomrule
+    \end{tabular}
+    \end{table}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Installing Docker on Linux}
+
+\begin{frame}{}
+    \Large \centering Section 2: Installing Docker on Linux
+\end{frame}
+
+\begin{frame}[fragile]{Preparation}
+    Connect to your GCP VM via SSH (as done in Session 0).
+    
+    First, remove any conflicting packages:
+    \begin{minted}{bash}
+for pkg in docker.io docker-doc docker-compose podman-docker \
+           containerd runc; do \
+    sudo apt-get remove $pkg; \
+done
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{The Installation Script}
+    The easiest way to install Docker on a fresh cloud VM is using the convenience script.
+    
+    \begin{minted}{bash}
+# 1. Download the installation script
+curl -fsSL https://get.docker.com -o get-docker.sh
+
+# 2. Run the script with sudo permissions
+sudo sh get-docker.sh
+
+# 3. Add your user to the 'docker' group 
+# (avoids typing sudo for every docker command)
+sudo usermod -aG docker $USER
+    \end{minted}
+    
+    \begin{alertblock}{Important}
+        You must \textbf{logout and log back in} (close SSH and reopen) for the group change to take effect!
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Verify Installation}
+    Once logged back in:
+    \begin{minted}{bash}
+docker version
+docker info
+    \end{minted}
+    
+    If you see Client and Server information without "Permission denied" errors, you are ready.
+\end{frame}
+
+%------------------------------------------------
+
+\section{Core Docker Concepts}
+
+\begin{frame}{}
+    \Large \centering Section 3: Core Docker Concepts
+\end{frame}
+
+\begin{frame}{Images and Containers}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{block}{Imperative (How)}
-            "First do A, then do B, then do C."
-            \begin{itemize}
-                \item Scripts (Bash, Python).
-                \item Focuses on the \textit{steps} to achieve a goal.
-            \end{itemize}
+        \begin{block}{Image (Blueprint)}
+            A read-only template. It contains the application code and libraries.
+            \textit{Example: \texttt{ubuntu:latest}}
         \end{block}
         
         \column{0.5\textwidth}
-        \begin{block}{Declarative (What)}
-            "I want the final state to look like X."
-            \begin{itemize}
-                \item Terraform, Kubernetes.
-                \item Focuses on the \textit{desired end-state}.
-            \end{itemize}
+        \begin{block}{Container (Instance)}
+            A running instance of an image. You can write to it, stop it, and delete it.
         \end{block}
     \end{columns}
 \end{frame}
 
-%------------------------------------------------
-
-\section{Terraform Architecture}
-
-\begin{frame}{}
-    \Large \centering Section 2: Terraform Architecture
-\end{frame}
-
-\begin{frame}{How Terraform Works}
-    
-    \begin{itemize}
-        \item \textbf{Terraform Core:} Reads configuration and calculates the difference between current and desired state.
-        \item \textbf{Providers:} Plugins that talk to specific APIs (AWS, Azure, Google, Docker).
-        \item \textbf{State File:} A JSON file (\texttt{terraform.tfstate}) that tracks the IDs of created resources.
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Setup & HCL Basics}
-
-\begin{frame}{}
-    \Large \centering Section 3: Setup \& HCL Basics
-\end{frame}
-
-\begin{frame}[fragile]{Installation}
+\begin{frame}[fragile]{Your First Container}
     \begin{minted}{bash}
-# 1. Install Terraform
-# (MacOS)
-brew tap hashicorp/tap
-brew install hashicorp/tap/terraform
-
-# (Windows)
-choco install terraform
-
-# 2. Verify
-terraform version
-
-# 3. Configure AWS Credentials
-aws configure
+docker run hello-world
     \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{HCL Syntax: The "Hello World"}
-    Terraform uses \textbf{HCL} (HashiCorp Configuration Language).
     
-    \begin{minted}{hcl}
-terraform {
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
-    }
-  }
-}
-
-provider "aws" {
-  region = "us-east-1"
-}
-
-resource "aws_s3_bucket" "example" {
-  bucket = "my-unique-bucket-name-12345"
-  
-  tags = {
-    Environment = "Learning"
-  }
-}
-    \end{minted}
-    \hfill \textit{This defines an AWS Provider and one S3 Resource.} 
-\end{frame}
-
-\begin{frame}{HCL Structure}
-    \begin{block}{Resource Block}
-        \texttt{resource "type" "name" \{ ... \}}
-    \end{block}
-    
-    \begin{itemize}
-        \item \textbf{Type:} The provider-specific resource (e.g., \texttt{aws\_instance}).
-        \item \textbf{Name:} Internal Terraform name (e.g., \texttt{web\_server}).
-        \item \textbf{Arguments:} Configuration inside the block (e.g., \texttt{ami}, \texttt{instance\_type}).
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{The Core Workflow}
-
-\begin{frame}{}
-    \Large \centering Section 4: The Core Workflow
-\end{frame}
-
-\begin{frame}{The 4 Commands}
-    Every Terraform project follows this lifecycle:
-
     \begin{enumerate}
-        \item \textbf{Init:} \texttt{terraform init}
-        \begin{itemize}
-            \item Downloads providers (plugins) and sets up the backend.
-        \end{itemize}
-        \item \textbf{Plan:} \texttt{terraform plan}
-        \begin{itemize}
-            \item "Dry run". Shows what Terraform \textit{will} do. \textbf{Always review this!}.
-        \end{itemize}
-        \item \textbf{Apply:} \texttt{terraform apply}
-        \begin{itemize}
-            \item Executes the changes against the real infrastructure.
-        \end{itemize}
-        \item \textbf{Destroy:} \texttt{terraform destroy}
-        \begin{itemize}
-            \item Removes all infrastructure managed by this configuration.
-        \end{itemize}
+        \item The Docker Client contacts the Daemon.
+        \item The Daemon checks for the \texttt{hello-world} image locally.
+        \item Not found? It pulls it from Docker Hub (Registry).
+        \item Daemon creates a container and runs the executable.
     \end{enumerate}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Hands-on Lab}
+\section{Hands-on: Interaction}
 
 \begin{frame}{}
-    \Large \centering Section 5: Hands-on Lab
+    \Large \centering Section 4: Hands-on Interaction
 \end{frame}
 
-\begin{frame}{Activity: Your First Bucket}
-    \begin{block}{Goal}
-        Use Terraform to create an AWS S3 Bucket, verify it in the console, and then destroy it.
-    \end{block}
-
-    \textbf{Steps:}
-    \begin{enumerate}
-        \item Create a folder and a \texttt{main.tf} file.
-        \item Write the Provider and Resource blocks.
-        \item Run \texttt{terraform init}.
-        \item Run \texttt{terraform plan} and check the output.
-        \item Run \texttt{terraform apply} and type "yes".
-        \item \textbf{Check AWS Console:} Does the bucket exist?
-        \item Run \texttt{terraform destroy}.
-    \end{enumerate}
-\end{frame}
-
-%------------------------------------------------
-
-\begin{frame}{Summary}
-    \begin{itemize}
-        \item \textbf{IaC} allows us to manage infrastructure safely using code.
-        \item \textbf{Terraform} is a declarative tool that uses Providers to talk to clouds.
-        \item \textbf{HCL} is the language used to define resources.
-        \item \textbf{Workflow:} Init $\rightarrow$ Plan $\rightarrow$ Apply $\rightarrow$ Destroy.
-        \item \textbf{State:} Terraform tracks what it built in the \texttt{terraform.tfstate} file.
-    \end{itemize}
+\begin{frame}[fragile]{Interactive Mode}
+    Let's run Alpine Linux \textit{inside} your Ubuntu VM.
     
-    \vspace{1em}
-    \textbf{Next Session:} Managing AWS Resources (EC2, VPCs) \& Dependencies.
+    \begin{minted}{bash}
+# -it creates an interactive terminal
+docker run -it alpine sh
+    \end{minted}
+    
+    \begin{itemize}
+        \item You are now inside the container shell.
+        \item Try \texttt{cat /etc/os-release} to see you are in Alpine, not Ubuntu.
+        \item Type \texttt{exit} to return to your VM.
+    \end{itemize}
 \end{frame}
 
+\begin{frame}[fragile]{Detached Mode}
+    Run a web server in the background.
+    
+    \begin{minted}{bash}
+# -d runs in detached mode
+# -p 80:80 maps port 80 of the VM to port 80 of the container
+docker run -d -p 80:80 nginx
+    \end{minted}
+    
+    \begin{block}{Verification}
+        Run \texttt{curl localhost}. You should see the "Welcome to nginx!" HTML.
+    \end{block}
+    \end{frame}
 \end{document}

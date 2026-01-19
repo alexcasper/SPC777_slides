@@ -1,0 +1,270 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% ========================================
+% THEME SETUP
+% ========================================
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{PySpark Part 5: Structured Streaming}
+\subtitle{Real-Time Data Processing and Micro-Batches}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Conceptual Understanding}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the difference between \textbf{Batch} and \textbf{Streaming} processing.
+            \item \textbf{C2} - Grasp the concept of \textbf{Micro-batches} and Unbounded Tables.
+            \item \textbf{C3} - Learn about \textbf{Event Time} vs. \textbf{Processing Time}.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Use \texttt{readStream} to ingest real-time data (Sockets/Kafka).
+            \item \textbf{P2} - Perform windowed aggregations on streams.
+            \item \textbf{P3} - Handle late data using \textbf{Watermarking}.
+            \item \textbf{P4} - Configure Triggers and Output Sinks.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Streaming Concepts}
+
+\begin{frame}{}
+    \Large \centering Section 1: Streaming Concepts
+\end{frame}
+
+\begin{frame}{Batch vs. Streaming}
+    
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Batch Processing}
+            \begin{itemize}
+                \item Process a fixed-size dataset.
+                \item Finite start and end.
+                \item High latency (hours/days).
+                \item \textit{Example: Daily sales report.}
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Structured Streaming}
+            \begin{itemize}
+                \item Process data as it arrives.
+                \item \textbf{Unbounded Table}: New data is just an appended row.
+                \item Low latency (seconds/milliseconds).
+                \item \textit{Example: Fraud detection.}
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{The Micro-Batch Architecture}
+    Spark does not process one record at a time (like Flink or Storm might).
+    
+    \begin{alertblock}{How it works}
+        Spark accumulates data for a small time interval (e.g., 1 second), treats it as a tiny Batch (DataFrame), processes it, and outputs the result.
+    \end{alertblock}
+
+    \begin{itemize}
+        \item \textbf{Pros:} High throughput, exactly-once fault tolerance, same API as Batch DataFrames.
+        \item \textbf{Cons:} Slightly higher latency than pure record-at-a-time processing.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Basic Streaming Pipeline}
+
+\begin{frame}{}
+    \Large \centering Section 2: Basic Streaming Pipeline
+\end{frame}
+
+\begin{frame}[fragile]{1. Reading a Stream (Source)}
+    Instead of \texttt{read}, use \texttt{readStream}.
+    
+    \begin{minted}{python}
+# Example: Reading from a TCP Socket (good for testing)
+# In production, you would likely use format("kafka")
+lines = spark.readStream \
+    .format("socket") \
+    .option("host", "localhost") \
+    .option("port", 9999) \
+    .load()
+
+# 'lines' is now a Streaming DataFrame
+print(lines.isStreaming) # True
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{2. Transformations}
+    You can apply standard DataFrame operations (select, filter, groupBy).
+
+    \begin{minted}{python}
+from pyspark.sql.functions import split, explode, col
+
+# Split lines into words
+words = lines.select(
+    explode(split(col("value"), " ")).alias("word")
+)
+
+# Generate running word count
+word_counts = words.groupBy("word").count()
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{3. Writing a Stream (Sink)}
+    Instead of \texttt{write}, use \texttt{writeStream}. You must specify an \textbf{Output Mode}.
+
+    \begin{minted}{python}
+query = word_counts.writeStream \
+    .outputMode("complete") \
+    .format("console") \
+    .start()
+
+# Keep the application alive while streaming
+query.awaitTermination()
+    \end{minted}
+
+    \begin{block}{Output Modes}
+        \begin{itemize}
+            \item \texttt{append}: Only new rows are output (default).
+            \item \texttt{complete}: The \textit{entire} updated result table is output (required for aggregations).
+            \item \texttt{update}: Only rows that changed are output.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Advanced Streaming}
+
+\begin{frame}{}
+    \Large \centering Section 3: Advanced Streaming
+\end{frame}
+
+\begin{frame}[fragile]{Windowing on Event Time}
+    Aggregations usually need to happen over time windows (e.g., "Count errors every 5 minutes").
+
+    \begin{minted}{python}
+from pyspark.sql.functions import window
+
+# Assuming input has a 'timestamp' column
+# Group by 10-minute windows, sliding every 5 minutes
+windowed_counts = df \
+    .groupBy(
+        window(col("timestamp"), "10 minutes", "5 minutes"),
+        col("word")
+    ).count()
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Handling Late Data (Watermarking)}
+    What if data arrives 10 minutes late due to network lag?
+    \begin{itemize}
+        \item Spark keeps the state of old windows in memory to update them.
+        \item To prevent running out of RAM, we define a \textbf{Watermark}.
+    \end{itemize}
+
+    \begin{minted}{python}
+# "Don't process data older than 10 minutes"
+df.withWatermark("timestamp", "10 minutes") \
+  .groupBy(...) \
+  .count()
+    \end{minted}
+    
+    \begin{block}{Result}
+        Spark will drop any data that is older than the watermark threshold, allowing it to clear old state from memory.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Kafka Integration (Production Standard)}
+    Apache Kafka is the most common source for Spark Streaming.
+
+    \begin{minted}{python}
+# Read from Kafka
+df = spark.readStream \
+    .format("kafka") \
+    .option("kafka.bootstrap.servers", "host1:port1") \
+    .option("subscribe", "topic1") \
+    .load()
+
+# The key and value are binary, so cast them to string
+df.selectExpr("CAST(key AS STRING)", "CAST(value AS STRING)")
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{Structured Streaming:} Treats streams as unbounded tables using the same DataFrame API as batch processing.
+        \item \textbf{Micro-batches:} Spark processes data in small chunks for fault tolerance and high throughput.
+        \item \textbf{API:} Use \texttt{readStream} and \texttt{writeStream}.
+        \item \textbf{Windows:} Use \texttt{window()} functions to aggregate data over time intervals.
+        \item \textbf{Watermarking:} Critical for long-running apps to limit memory usage by dropping very old data.
+    \end{enumerate}
+    
+    \vspace{1em}
+    \textbf{Next Steps:} Hyperparameter tuning with CrossValidator.
+\end{frame}
+
+\end{document}

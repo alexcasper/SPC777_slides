@@ -1,0 +1,300 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 3: Variables \& Configuration}
+\subtitle{Making Terraform Reusable and Organized}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Define and use input variables for configuration flexibility.
+            \item \textbf{C2} - Understand complex variable types (Lists, Maps, Objects).
+            \item \textbf{C3} - Organize Terraform code using standard file structures.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Implement variable validation rules.
+            \item \textbf{P2} - Create output values to expose infrastructure data.
+            \item \textbf{P3} - Manage multiple environments using \texttt{.tfvars} files.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Input Variables}
+
+\begin{frame}{}
+    \Large \centering Section 1: Input Variables
+\end{frame}
+
+\begin{frame}{Why Variables?}
+    \begin{alertblock}{The Problem}
+        Hardcoding values (e.g., \texttt{instance\_type = "t2.micro"}) makes code rigid.
+        To change the instance type, you have to edit the main code.
+    \end{alertblock}
+
+    \begin{block}{The Solution}
+        \textbf{Input Variables} act like function arguments.
+        They allow you to pass values into your Terraform configuration at runtime.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Variable Syntax}
+    \begin{minted}{hcl}
+variable "instance_type" {
+  description = "EC2 instance type"
+  type        = string
+  default     = "t2.micro"
+}
+
+resource "aws_instance" "web" {
+  # Reference the variable using var.name
+  instance_type = var.instance_type
+  # ...
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Validation Rules}
+    You can enforce rules to prevent bad configuration.
+
+    \begin{minted}{hcl}
+variable "environment" {
+  type        = string
+  description = "The deployment environment"
+
+  validation {
+    condition     = contains(["dev", "prod"], var.environment)
+    error_message = "Environment must be either 'dev' or 'prod'."
+  }
+}
+    \end{minted}
+    \textit{Terraform will fail immediately if the user provides "test" or "staging"}.
+\end{frame}
+
+%------------------------------------------------
+
+\section{Complex Types}
+
+\begin{frame}{}
+    \Large \centering Section 2: Complex Variable Types
+\end{frame}
+
+\begin{frame}{Beyond Strings}
+    Terraform supports rich data structures:
+    
+    \begin{itemize}
+        \item \textbf{List:} Ordered sequence of values.
+        \texttt{["us-east-1a", "us-east-1b"]}.
+        \item \textbf{Map:} Key-value pairs.
+        \texttt{\{ dev = "t2.micro", prod = "t2.large" \}}.
+        \item \textbf{Object:} Structured data with named attributes of different types.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Example: Object Type}
+    \begin{minted}{hcl}
+variable "docker_config" {
+  type = object({
+    port        = number
+    image_name  = string
+  })
+  
+  default = {
+    port       = 8080
+    image_name = "nginx:latest"
+  }
+}
+
+# Accessing attributes
+# var.docker_config.port
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Outputs}
+
+\begin{frame}{}
+    \Large \centering Section 3: Output Values
+\end{frame}
+
+\begin{frame}{Exposing Information}
+    \begin{block}{Outputs}
+        Outputs are like function \textbf{return values}.
+        They print information to the CLI after \texttt{apply} and can be queried by other tools.
+    \end{block}
+
+    \begin{itemize}
+        \item Getting the IP address of a created server.
+        \item Getting the URL of a Load Balancer.
+        \item Passing data to another Terraform module.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Defining Outputs}
+    \begin{minted}{hcl}
+output "web_server_ip" {
+  description = "Public IP address of the EC2 instance"
+  value       = aws_instance.web.public_ip
+}
+
+output "vpc_id" {
+  description = "The ID of the VPC"
+  value       = aws_vpc.main.id
+}
+    \end{minted}
+    
+    \textit{After apply, Terraform will print:}
+    \texttt{web\_server\_ip = "1.2.3.4"}.
+\end{frame}
+
+%------------------------------------------------
+
+\section{File Organization}
+
+\begin{frame}{}
+    \Large \centering Section 4: File Organization \& Environments
+\end{frame}
+
+\begin{frame}{Standard File Structure}
+    Terraform loads \textbf{all} \texttt{.tf} files in a directory. We split them for readability:
+
+    \begin{itemize}
+        \item \textbf{main.tf:} Core infrastructure (Resources).
+        \item \textbf{variables.tf:} Input variable definitions.
+        \item \textbf{outputs.tf:} Output definitions.
+        \item \textbf{versions.tf:} Provider and Terraform version constraints.
+        \item \textbf{terraform.tfvars:} Variable values (often ignored by git if sensitive).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Managing Environments (.tfvars)}
+    Write the code \textbf{once}, deploy it \textbf{twice} (Dev/Prod).
+
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{dev.tfvars}
+        \begin{minted}{hcl}
+instance_type = "t2.micro"
+env_name      = "dev"
+        \end{minted}
+        
+        \column{0.5\textwidth}
+        \textbf{prod.tfvars}
+        \begin{minted}{hcl}
+instance_type = "m5.large"
+env_name      = "prod"
+        \end{minted}
+    \end{columns}
+
+    \vspace{1em}
+    \begin{minted}{bash}
+# Deploy Dev
+terraform apply -var-file="dev.tfvars"
+
+# Deploy Prod
+terraform apply -var-file="prod.tfvars"
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Lab
+\end{frame}
+
+\begin{frame}{Activity: Refactoring to Best Practices}
+    \begin{block}{Goal}
+        Take your hardcoded EC2 configuration from Session 2 and refactor it into a parameterized, multi-file structure.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Split your code into \texttt{main.tf}, \texttt{variables.tf}, and \texttt{outputs.tf}.
+        \item Define variables for \texttt{region}, \texttt{instance\_type}, and \texttt{environment}.
+        \item Add validation to ensure \texttt{environment} is valid.
+        \item Create an output for the Instance Public IP.
+        \item Create a \texttt{dev.tfvars} file with your values.
+        \item Apply using the variable file.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Variables:} Parameterize your code to make it reusable.
+        \item \textbf{Validation:} Protect your code from invalid inputs.
+        \item \textbf{Outputs:} Expose useful data (IPs, IDs) to the user.
+        \item \textbf{Files:} Organize into \texttt{main.tf}, \texttt{variables.tf}, \texttt{outputs.tf}.
+        \item \textbf{.tfvars:} Manage different environment configurations without changing code.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} State Management (Remote State \& Locking).
+\end{frame}
+
+\end{document}

@@ -1,0 +1,288 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% ========================================
+% THEME SETUP
+% ========================================
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{PySpark Part 3: Advanced Transformations}
+\subtitle{Spark SQL, Window Functions, and Complex Types}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Conceptual Understanding}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the relationship between the DataFrame API and \textbf{Spark SQL}.
+            \item \textbf{C2} - Grasp the concept of \textbf{Windowing} for ranking and cumulative calculations.
+            \item \textbf{C3} - Understand how Spark handles nested data (Arrays and Structs).
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Execute standard SQL queries against DataFrames.
+            \item \textbf{P2} - Implement Window functions (\texttt{rank}, \texttt{lead}, \texttt{lag}).
+            \item \textbf{P3} - Manipulate complex data types using \texttt{explode} and dot notation.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Spark SQL Integration}
+
+\begin{frame}{}
+    \Large \centering Section 1: Spark SQL Integration
+\end{frame}
+
+\begin{frame}[fragile]{The SQL Interface}
+    PySpark allows you to switch seamlessly between Python code and standard SQL queries.
+    
+    \begin{block}{Why use SQL?}
+        Useful for complex filtering logic or when migrating legacy SQL code to Spark.
+    \end{block}
+
+    \begin{minted}{python}
+# 1. Register DataFrame as a Temporary View
+df.createOrReplaceTempView("people")
+
+# 2. Query it using spark.sql()
+# Returns a new DataFrame
+teenagers_df = spark.sql("""
+    SELECT name, age 
+    FROM people 
+    WHERE age BETWEEN 13 AND 19
+""")
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Mixing SQL and DataFrames}
+    You can chain DataFrame operations onto SQL results.
+
+    \begin{minted}{python}
+# Run SQL to filter and select
+result_df = spark.sql("SELECT * FROM sales WHERE amount > 100")
+
+# Switch back to DataFrame API for saving
+result_df.write.parquet("output/high_value_sales")
+    \end{minted}
+
+    \begin{itemize}
+        \item Views created with \texttt{createOrReplaceTempView} are \textbf{session-scoped} (they disappear when the SparkSession ends).
+        \item Use \texttt{createGlobalTempView} for views shared across sessions.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Window Functions}
+
+\begin{frame}{}
+    \Large \centering Section 2: Window Functions
+\end{frame}
+
+\begin{frame}{What are Window Functions?}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Concept}
+            Perform calculations across a set of rows (a "window") that are related to the current row. 
+        \end{block}
+        \begin{itemize}
+            \item Unlike \texttt{groupBy}, window functions \textbf{do not collapse rows}.
+            \item You keep the original rows but append a new calculated column (e.g., Rank, Moving Average).
+        \end{itemize}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Use Cases}
+            \begin{itemize}
+                \item Ranking items (e.g., "Top 3 products per category").
+                \item Time series analysis (e.g., "Previous day's value").
+                \item Running totals.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Defining a Window Specification}
+    You must import \texttt{Window} and define how to partition/order the data.
+
+    \begin{minted}{python}
+from pyspark.sql.window import Window
+from pyspark.sql.functions import rank, col
+
+# Partition by Department, Order by Salary Descending
+windowSpec = Window \
+    .partitionBy("department") \
+    .orderBy(col("salary").desc())
+
+# Apply the Rank function over this window
+df.withColumn("rank", rank().over(windowSpec)).show()
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Lead and Lag (Time Series)}
+    Access data from previous or subsequent rows.
+
+    \begin{minted}{python}
+from pyspark.sql.functions import lag, lead
+
+# Define window ordered by time
+timeWindow = Window.partitionBy("stock_symbol").orderBy("date")
+
+# Compare current price to previous day's price
+df.withColumn("prev_close", lag("close_price", 1).over(timeWindow)) \
+  .withColumn("price_change", col("close_price") - col("prev_close"))
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Complex Data Types}
+
+\begin{frame}{}
+    \Large \centering Section 3: Complex Data Types
+\end{frame}
+
+\begin{frame}[fragile]{Working with Arrays}
+    Modern data formats (JSON, Parquet) often contain nested arrays.
+    
+    \begin{minted}{python}
+from pyspark.sql.functions import explode, size, array_contains
+
+# Sample Data: User has a list of items ["apple", "banana"]
+# ---------------------------------------------------------
+
+# EXPLODE: Converts an Array into multiple Rows
+# One row per item in the array
+df.select(explode(col("items")).alias("single_item"))
+
+# Filter rows where array contains a specific value
+df.filter(array_contains(col("items"), "apple"))
+
+# Get the length of the array
+df.withColumn("item_count", size(col("items")))
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Working with Structs}
+    Structs are like dictionaries or nested objects within a column.
+
+    \begin{minted}{python}
+# Sample Data: Column 'address' is a Struct {city: 'London', zip: 'E1 4NS'}
+# --------------------------------------------------------------------------
+
+# Access nested fields using Dot Notation
+df.select(
+    col("name"),
+    col("address.city"),
+    col("address.zip")
+)
+
+# Create a new Struct column
+from pyspark.sql.functions import struct
+df.withColumn("full_address", struct(col("street"), col("city")))
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Date and Timestamp Functions}
+
+\begin{frame}{}
+    \Large \centering Section 4: Dates \& Time
+\end{frame}
+
+\begin{frame}[fragile]{Common Date Operations}
+    PySpark is strict about date formats. Use standard ISO 8601 (YYYY-MM-DD) where possible.
+
+    \begin{minted}{python}
+from pyspark.sql.functions import (
+    current_date, date_add, datediff, to_date, date_trunc
+)
+
+# Parse string to date
+df.withColumn("date_obj", to_date(col("date_str"), "yyyy-MM-dd"))
+
+# Date Arithmetic
+df.withColumn("next_week", date_add(col("event_date"), 7))
+
+# Calculate days between two dates
+df.withColumn("days_since", datediff(current_date(), col("event_date")))
+
+# Truncate to month (useful for monthly aggregations)
+df.withColumn("month_start", date_trunc("month", col("event_date")))
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{Spark SQL:} Use \texttt{createOrReplaceTempView} to run SQL queries on DataFrames for complex logic.
+        \item \textbf{Window Functions:} Essential for ranking (\texttt{rank}) and time-series analysis (\texttt{lag}) without aggregating rows.
+        \item \textbf{Arrays:} Use \texttt{explode} to flatten arrays into rows for analysis.
+        \item \textbf{Structs:} Access nested data using simple dot notation (\texttt{col.field}).
+        \item \textbf{Dates:} Always convert strings to DateType/TimestampType before doing arithmetic.
+    \end{enumerate}
+    
+    \vspace{1em}
+    \textbf{Next Steps:} Machine Learning with Spark ML.
+\end{frame}
+
+\end{document}

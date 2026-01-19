@@ -111,7 +111,172 @@
         \end{block}
     \end{columns}
 \end{frame}
+\section{Why Orchestration?}
 
+\begin{frame}{The Limits of Docker}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Docker (Single Host)}
+            Docker is excellent for packaging and running containers on a \textit{single} machine.
+            \vspace{0.5em}
+            
+            \textbf{But what happens in production?}
+            \begin{itemize}
+                \item What if the host fails?
+                \item How do we scale across 100 servers?
+                \item How do different containers find each other?
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{alertblock}{Kubernetes (K8s) Solution}
+            Kubernetes is an \textbf{orchestrator}. It manages the lifecycle of containers across a \textit{cluster} of machines.
+            \vspace{0.5em}
+            
+            It handles:
+            \begin{itemize}
+                \item \textbf{Self-healing:} Restarts failed containers.
+                \item \textbf{Scaling:} Adds more replicas on demand.
+                \item \textbf{Load Balancing:} Distributes traffic.
+            \end{itemize}
+        \end{alertblock}
+    \end{columns}
+\end{frame}
+
+%------------------------------------------------
+\section{Kubernetes Architecture}
+
+\begin{frame}{Cluster Architecture: The 10,000 Foot View}
+    A Kubernetes cluster consists of two main types of servers (nodes):
+
+    \begin{block}{1. The Control Plane (Master)}
+        The "Brain" of the operation. It makes decisions (scheduling), stores state, and manages the cluster.
+    \end{block}
+
+    \begin{block}{2. Worker Nodes}
+        The "Muscle". These are the servers where your actual applications (containers) run.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Control Plane Components}
+    \begin{itemize}
+        \item \textbf{API Server:} The front door. All commands (kubectl) go here.
+        \item \textbf{etcd:} The database. Stores the state of the cluster (what is running where).
+        \item \textbf{Scheduler:} Decides which node a new container should run on (based on CPU/RAM availability).
+        \item \textbf{Controller Manager:} Monitors the cluster and attempts to fix issues (e.g., if a node goes down).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Worker Node Components}
+    \begin{itemize}
+        \item \textbf{Kubelet:} The agent. It talks to the Control Plane and ensures the containers defined are actually running on this machine.
+        \item \textbf{Kube-proxy:} Handles networking rules (allows traffic to reach your containers).
+        \item \textbf{Container Runtime:} The software that actually runs the container (usually Docker or containerd).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+\section{Cloud Containers (No Ops)}
+
+\begin{frame}{Deployment Option 1: Managed Cloud Containers}
+    Before building complex K8s clusters, major clouds offer "Serverless Container" options. 
+    \vspace{0.5em}
+    
+    \textbf{Use Case:} You have a single container (like a web app) and just want it online immediately.
+
+    \begin{itemize}
+        \item \textbf{AWS Elastic Beanstalk / App Runner}
+        \item \textbf{Google Cloud Run}
+        \item \textbf{Azure Container Instances (ACI)}
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Example: Google Cloud Run}
+    Deploying a container image directly to a URL with auto-scaling (including scaling to zero to save money).
+
+    \begin{minted}{bash}
+# Deploy image directly from registry
+gcloud run deploy my-web-app \
+  --image gcr.io/my-project/my-image:latest \
+  --region us-central1 \
+  --allow-unauthenticated
+    \end{minted}
+
+    \begin{block}{Result}
+        Google provisions the infrastructure, HTTPS URL, and load balancing instantly. No K8s YAML required.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Example: Azure Container Instances (ACI)}
+    \begin{minted}{bash}
+# Create a container instance with 1 CPU and 1.5GB RAM
+az container create \
+  --resource-group myResourceGroup \
+  --name mycontainer \
+  --image nginx:latest \
+  --dns-name-label my-unique-app \
+  --ports 80
+    \end{minted}
+
+    \textit{This is excellent for short-lived tasks or simple APIs.}
+\end{frame}
+
+%------------------------------------------------
+\section{Getting Started with Kubernetes}
+
+\begin{frame}[fragile]{Setting up Minikube}
+    For learning, we use \textbf{Minikube}. It creates a single-node cluster (Control Plane + Worker) inside a Virtual Machine or Docker container on your laptop.
+
+    \begin{minted}{bash}
+# Start the local cluster
+minikube start
+
+# Check status
+minikube status
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{The \texttt{kubectl} CLI}
+    \texttt{kubectl} (pronounced "cube-cuttle" or "cube-control") is your remote control for the cluster.
+
+    \begin{minted}{bash}
+# View nodes in the cluster
+kubectl get nodes
+
+# View running pods (containers)
+kubectl get pods
+
+# Get detailed info about the cluster
+kubectl cluster-info
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Your First Deployment}
+    \begin{minted}{bash}
+# Create a deployment running the NGINX image
+kubectl create deployment my-web --image=nginx
+
+# Verify it is running
+kubectl get pods
+# NAME                      READY   STATUS    RESTARTS   AGE
+# my-web-657c8d9876-abcde   1/1     Running   0          15s
+    \end{minted}
+
+    \begin{alertblock}{Note}
+        Kubernetes downloaded the image and started the container for you automatically.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Orchestration} is needed for scaling and healing applications.
+        \item \textbf{Control Plane} manages the cluster; \textbf{Workers} run the apps.
+        \item \textbf{Cloud Run / ACI} are great alternatives for simple workloads.
+        \item \textbf{kubectl} is the primary tool for interacting with K8s.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Next Session:} Workload Management (Pods, Deployments) and Managed K8s Services.
+\end{frame}
 \begin{frame}{Cloud Containers (The "Easy" Way)}
     Before using K8s, consider simpler managed services:
     

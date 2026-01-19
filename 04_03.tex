@@ -1,0 +1,281 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% ========================================
+% THEME SETUP
+% ========================================
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{PySpark Part 4: Machine Learning}
+\subtitle{Scalable ML with Spark MLlib}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Conceptual Understanding}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the difference between \texttt{spark.mllib} (legacy RDD) and \texttt{spark.ml} (DataFrame-based).
+            \item \textbf{C2} - Learn the concept of \textbf{Transformers}, \textbf{Estimators}, and \textbf{Pipelines}.
+            \item \textbf{C3} - Understand how Spark ML handles feature vectors.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Preprocess data: StringIndexing and OneHotEncoding.
+            \item \textbf{P2} - Assemble features into a single vector column.
+            \item \textbf{P3} - Train a Regression or Classification model.
+            \item \textbf{P4} - Evaluate model performance (RMSE, Accuracy).
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Introduction to Spark ML}
+
+\begin{frame}{}
+    \Large \centering Section 1: Introduction to Spark ML
+\end{frame}
+
+\begin{frame}{Spark ML vs MLlib}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{spark.mllib (Legacy)}
+            \begin{itemize}
+                \item Built on top of \textbf{RDDs}.
+                \item Harder to use, lacks pipeline optimization.
+                \item Now in maintenance mode.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{spark.ml (Modern)}
+            \begin{itemize}
+                \item Built on top of \textbf{DataFrames}.
+                \item Provides a uniform API for ML algorithms.
+                \item Supports \textbf{Pipelines} (inspired by scikit-learn).
+            \end{itemize}
+        \end{block}
+    \end{columns}
+    
+    \vspace{1em}
+    \textbf{We will focus exclusively on \texttt{spark.ml}.}
+\end{frame}
+
+\begin{frame}{Key Concepts: Transformer vs. Estimator}
+    
+
+    \begin{enumerate}
+        \item \textbf{Transformer}:
+            \begin{itemize}
+                \item Takes a DataFrame and returns a new DataFrame (usually appending a column).
+                \item Does \textbf{not} learn from data.
+                \item Method: \texttt{.transform()}
+                \item \textit{Example: Tokenizer, VectorAssembler, Trained Model.}
+            \end{itemize}
+            
+        \item \textbf{Estimator}:
+            \begin{itemize}
+                \item Needs to look at the data to learn parameters.
+                \item Returns a \textbf{Model} (which is a Transformer).
+                \item Method: \texttt{.fit()}
+                \item \textit{Example: LogisticRegression, StringIndexer (needs to see all labels).}
+            \end{itemize}
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Feature Engineering}
+
+\begin{frame}{}
+    \Large \centering Section 2: Feature Engineering
+\end{frame}
+
+\begin{frame}[fragile]{Handling Categorical Data}
+    ML algorithms require numbers, not strings.
+
+    \begin{minted}{python}
+from pyspark.ml.feature import StringIndexer, OneHotEncoder
+
+# 1. StringIndexer: Converts strings to numeric indices (0.0, 1.0, 2.0)
+indexer = StringIndexer(inputCol="color", outputCol="color_index")
+# Note: StringIndexer is an Estimator (needs .fit)
+indexer_model = indexer.fit(df)
+df_indexed = indexer_model.transform(df)
+
+# 2. OneHotEncoder: Converts indices to binary vectors
+encoder = OneHotEncoder(inputCol="color_index", outputCol="color_vec")
+df_encoded = encoder.fit(df_indexed).transform(df_indexed)
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{VectorAssembler (Crucial Step)}
+    In Spark ML, algorithms expect a \textbf{single column} containing all features as a vector.
+
+    \begin{minted}{python}
+from pyspark.ml.feature import VectorAssembler
+
+# Combine raw numeric columns and encoded categorical columns
+assembler = VectorAssembler(
+    inputCols=["age", "salary", "color_vec"],
+    outputCol="features"
+)
+
+# This is a Transformer (no .fit needed)
+final_data = assembler.transform(df_encoded)
+
+# Resulting DataFrame has a 'features' column (Vector) 
+# and a 'label' column (Target)
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Building a Pipeline}
+
+\begin{frame}{}
+    \Large \centering Section 3: Building a Pipeline
+\end{frame}
+
+\begin{frame}[fragile]{The Pipeline API}
+    Manually chaining transformations is error-prone. Pipelines chain them into a single workflow.
+
+    \begin{minted}{python}
+from pyspark.ml import Pipeline
+from pyspark.ml.classification import LogisticRegression
+
+# Define stages
+stage_1 = StringIndexer(inputCol="type", outputCol="type_idx")
+stage_2 = OneHotEncoder(inputCol="type_idx", outputCol="type_vec")
+stage_3 = VectorAssembler(inputCols=["age", "type_vec"], outputCol="features")
+stage_4 = LogisticRegression(featuresCol="features", labelCol="is_fraud")
+
+# Create Pipeline
+pipeline = Pipeline(stages=[stage_1, stage_2, stage_3, stage_4])
+
+# Split Data
+train_data, test_data = df.randomSplit([0.7, 0.3])
+
+# Train the entire pipeline (Preprocessing + Model Training)
+model = pipeline.fit(train_data)
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Making Predictions}
+    Once trained, the pipeline model can transform new data.
+
+    \begin{minted}{python}
+# Run test data through the pipeline
+predictions = model.transform(test_data)
+
+# Show results
+predictions.select("features", "is_fraud", "prediction", "probability").show()
+    \end{minted}
+
+    \begin{itemize}
+        \item \textbf{prediction}: The predicted class (0.0 or 1.0).
+        \item \textbf{probability}: The confidence vector (e.g., [0.1, 0.9]).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Model Evaluation}
+
+\begin{frame}{}
+    \Large \centering Section 4: Model Evaluation
+\end{frame}
+
+\begin{frame}[fragile]{Evaluators}
+    Use specific evaluators depending on the task (Regression vs. Classification).
+
+    \begin{minted}{python}
+from pyspark.ml.evaluation import BinaryClassificationEvaluator
+from pyspark.ml.evaluation import RegressionEvaluator
+
+# Classification Evaluation (Area Under ROC)
+cls_evaluator = BinaryClassificationEvaluator(
+    labelCol="is_fraud", rawPredictionCol="rawPrediction", metricName="areaUnderROC"
+)
+auc = cls_evaluator.evaluate(predictions)
+print(f"AUC: {auc}")
+
+# Regression Evaluation (RMSE)
+reg_evaluator = RegressionEvaluator(
+    labelCol="price", predictionCol="prediction", metricName="rmse"
+)
+rmse = reg_evaluator.evaluate(predictions)
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{spark.ml:} Use this Dataframe-based library, not the old \texttt{mllib}.
+        \item \textbf{Features Column:} You \textbf{must} combine all input features into a single Vector column using \texttt{VectorAssembler} before training.
+        \item \textbf{Pipelines:} Wrap your Indexers, Encoders, Assemblers, and Model into a \texttt{Pipeline} to prevent data leakage and simplify deployment.
+        \item \textbf{Evaluation:} Use \texttt{BinaryClassificationEvaluator} or \texttt{RegressionEvaluator} based on your target variable type.
+    \end{enumerate}
+    
+    \vspace{1em}
+    \textbf{Next Steps:} Hyperparameter tuning with CrossValidator.
+\end{frame}
+
+\end{document}

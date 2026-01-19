@@ -1,0 +1,516 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% ========================================
+% THEME SETUP
+% ========================================
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{PySpark Part 2: Intermediate Operations}
+\subtitle{Data Cleaning, Joins, and Optimization}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Conceptual Understanding}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand \textbf{Shuffling}: The cost of moving data between nodes.
+            \item \textbf{C2} - Differentiate between Built-in functions and UDFs (performance impact).
+            \item \textbf{C3} - Understand \textbf{Caching} and persistence levels.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Clean data: Handle missing values (\texttt{nulls}) and duplicates.
+            \item \textbf{P2} - Perform Joins across multiple DataFrames.
+            \item \textbf{P3} - Write processed data to storage (Parquet/CSV).
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Data Cleaning}
+
+\begin{frame}{}
+    \Large \centering Section 1: Data Cleaning
+\end{frame}
+
+\begin{frame}[fragile]{Handling Missing Values}
+    Real-world data is messy. PySpark provides the \texttt{DataFrameNaFunctions} (via \texttt{df.na}) to handle nulls.
+
+    \begin{minted}{python}
+# Drop rows containing ANY null values
+df.na.drop()
+
+# Drop rows where a SPECIFIC column is null
+df.na.drop(subset=["age", "name"])
+
+# Fill null values with a constant
+# Replaces nulls in numeric cols with 0, and string cols with "Unknown"
+df.na.fill({"age": 0, "name": "Unknown"})
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Removing Duplicates}
+    \begin{minted}{python}
+# Drop fully duplicate rows (all columns match)
+df.dropDuplicates()
+
+# Drop duplicates based on specific columns
+# (Keeps the first occurrence, drops the rest)
+df.dropDuplicates(subset=["user_id"])
+    \end{minted}
+
+    \begin{block}{Tip}
+        \texttt{dropDuplicates} requires a \textbf{Shuffle} (exchanging data between nodes) to verify uniqueness globally. It can be expensive on large datasets!
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Advanced Operations: Joins \& UDFs}
+
+\begin{frame}{}
+    \Large \centering Section 2: Joins \& UDFs
+\end{frame}
+
+\begin{frame}[fragile]{Joins}
+    Combining two DataFrames based on a common key.
+    
+    
+
+    \begin{minted}{python}
+# Inner Join (default)
+# Returns only rows with matching keys in BOTH DataFrames
+joined_df = orders.join(customers, "customer_id", "inner")
+
+# Left Outer Join
+# Returns all rows from Left, matches from Right (null if no match)
+left_df = orders.join(customers, "customer_id", "left")
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{User Defined Functions (UDFs)}
+    When built-in functions (\texttt{col}, \texttt{lit}, \texttt{when}) aren't enough, you can write custom Python functions.
+
+    \begin{minted}{python}
+from pyspark.sql.functions import udf
+from pyspark.sql.types import StringType
+
+# 1. Define Python function
+def categorize_age(age):
+    return "Adult" if age >= 18 else "Minor"
+# 2. Register as UDF
+age_udf = udf(categorize_age, StringType())
+# 3. Apply
+df.withColumn("category", age_udf(df.age))
+    \end{minted}
+    \begin{alertblock}{Performance Warning}
+        UDFs are slower than built-in Spark functions because data must be serialized from the JVM (Spark) to Python and back. Use built-ins whenever possible!
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Optimization & Performance}
+
+\begin{frame}{}
+    \Large \centering Section 3: Optimization & Performance
+\end{frame}
+
+\begin{frame}{Wide vs. Narrow Transformations}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Narrow (Fast)}
+            Data processing happens independently on a single partition. No data movement required.
+            \begin{itemize}
+                \item Examples: \texttt{filter()}, \texttt{select()}, \texttt{map()}
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Wide (Slow - Shuffle)}
+            Data must be moved across the network between nodes to group keys together.
+            \begin{itemize}
+                \item Examples: \texttt{groupBy()}, \texttt{join()}, \texttt{orderBy()}
+            \end{itemize}
+        \end{block}
+    \end{columns}
+    
+    
+\end{frame}
+
+\begin{frame}[fragile]{Caching}
+    If you plan to reuse a DataFrame multiple times (e.g., in a loop or for multiple queries), \textbf{Cache} it.
+
+    \begin{minted}{python}
+# Cache in Memory (RAM)
+df_processed.cache()
+
+# Trigger the cache (Lazy evaluation requires an Action)
+df_processed.count() 
+
+# ... subsequent operations on df_processed use the cached data ...
+    \end{minted}
+
+    \begin{itemize}
+        \item \textbf{Why?} Prevents Spark from re-computing the entire lineage from scratch every time you call an action.
+        \item \textbf{Cost:} Uses RAM. If data is too big, it may spill to disk (slower).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Writing Data}
+
+\begin{frame}{}
+    \Large \centering Section 4: Writing Data
+\end{frame}
+
+\begin{frame}[fragile]{Saving to Disk}
+    Use the \texttt{write} API to save your results.
+
+    \begin{minted}{python}
+# Write to Parquet (Optimized, Compressed, Columnar)
+df.write.mode("overwrite").parquet("output/data.parquet")
+
+# Write to CSV
+df.write.mode("append").csv("output/logs.csv", header=True)
+    \end{minted}
+
+    \begin{block}{Modes}
+        \begin{itemize}
+            \item \texttt{overwrite}: Replace existing data.
+            \item \texttt{append}: Add to existing data.
+            \item \texttt{error} (default): Throw error if file exists.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{Cleaning:} Use \texttt{na.drop/fill} and \texttt{dropDuplicates} to sanitize data.
+        \item \textbf{Joins:} Combine datasets using shared keys, but be aware of the \textbf{Shuffle} cost.
+        \item \textbf{UDFs:} Powerful but slower; prefer native Spark SQL functions.
+        \item \textbf{Optimization:} Minimize Wide transformations (Shuffles) and use \texttt{cache()} for reused datasets.
+        \item \textbf{Storage:} Prefer \textbf{Parquet} over CSV for big data storage (it retains schema and compresses well).
+    \end{enumerate}
+\end{frame}
+
+
+\end\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% ========================================
+% THEME SETUP
+% ========================================
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{PySpark Part 2: Intermediate Operations}
+\subtitle{Data Cleaning, Joins, and Optimization}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Conceptual Understanding}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand \textbf{Shuffling}: The cost of moving data between nodes.
+            \item \textbf{C2} - Differentiate between Built-in functions and UDFs (performance impact).
+            \item \textbf{C3} - Understand \textbf{Caching} and persistence levels.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Clean data: Handle missing values (\texttt{nulls}) and duplicates.
+            \item \textbf{P2} - Perform Joins across multiple DataFrames.
+            \item \textbf{P3} - Write processed data to storage (Parquet/CSV).
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Data Cleaning}
+
+\begin{frame}{}
+    \Large \centering Section 1: Data Cleaning
+\end{frame}
+
+\begin{frame}[fragile]{Handling Missing Values}
+    Real-world data is messy. PySpark provides the \texttt{DataFrameNaFunctions} (via \texttt{df.na}) to handle nulls.
+
+    \begin{minted}{python}
+# Drop rows containing ANY null values
+df.na.drop()
+
+# Drop rows where a SPECIFIC column is null
+df.na.drop(subset=["age", "name"])
+
+# Fill null values with a constant
+# Replaces nulls in numeric cols with 0, and string cols with "Unknown"
+df.na.fill({"age": 0, "name": "Unknown"})
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Removing Duplicates}
+    \begin{minted}{python}
+# Drop fully duplicate rows (all columns match)
+df.dropDuplicates()
+
+# Drop duplicates based on specific columns
+# (Keeps the first occurrence, drops the rest)
+df.dropDuplicates(subset=["user_id"])
+    \end{minted}
+
+    \begin{block}{Tip}
+        \texttt{dropDuplicates} requires a \textbf{Shuffle} (exchanging data between nodes) to verify uniqueness globally. It can be expensive on large datasets!
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Advanced Operations: Joins \& UDFs}
+
+\begin{frame}{}
+    \Large \centering Section 2: Joins \& UDFs
+\end{frame}
+
+\begin{frame}[fragile]{Joins}
+    Combining two DataFrames based on a common key.
+    
+    
+
+    \begin{minted}{python}
+# Inner Join (default)
+# Returns only rows with matching keys in BOTH DataFrames
+joined_df = orders.join(customers, "customer_id", "inner")
+
+# Left Outer Join
+# Returns all rows from Left, matches from Right (null if no match)
+left_df = orders.join(customers, "customer_id", "left")
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{User Defined Functions (UDFs)}
+    When built-in functions (\texttt{col}, \texttt{lit}, \texttt{when}) aren't enough, you can write custom Python functions.
+
+    \begin{minted}{python}
+from pyspark.sql.functions import udf
+from pyspark.sql.types import StringType
+
+# 1. Define Python function
+def categorize_age(age):
+    return "Adult" if age >= 18 else "Minor"
+# 2. Register as UDF
+age_udf = udf(categorize_age, StringType())
+# 3. Apply
+df.withColumn("category", age_udf(df.age))
+    \end{minted}
+    \begin{alertblock}{Performance Warning}
+        UDFs are slower than built-in Spark functions because data must be serialized from the JVM (Spark) to Python and back. Use built-ins whenever possible!
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Optimization & Performance}
+
+\begin{frame}{}
+    \Large \centering Section 3: Optimization & Performance
+\end{frame}
+
+\begin{frame}{Wide vs. Narrow Transformations}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Narrow (Fast)}
+            Data processing happens independently on a single partition. No data movement required.
+            \begin{itemize}
+                \item Examples: \texttt{filter()}, \texttt{select()}, \texttt{map()}
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Wide (Slow - Shuffle)}
+            Data must be moved across the network between nodes to group keys together.
+            \begin{itemize}
+                \item Examples: \texttt{groupBy()}, \texttt{join()}, \texttt{orderBy()}
+            \end{itemize}
+        \end{block}
+    \end{columns}
+    
+    
+\end{frame}
+
+\begin{frame}[fragile]{Caching}
+    If you plan to reuse a DataFrame multiple times (e.g., in a loop or for multiple queries), \textbf{Cache} it.
+
+    \begin{minted}{python}
+# Cache in Memory (RAM)
+df_processed.cache()
+
+# Trigger the cache (Lazy evaluation requires an Action)
+df_processed.count() 
+
+# ... subsequent operations on df_processed use the cached data ...
+    \end{minted}
+
+    \begin{itemize}
+        \item \textbf{Why?} Prevents Spark from re-computing the entire lineage from scratch every time you call an action.
+        \item \textbf{Cost:} Uses RAM. If data is too big, it may spill to disk (slower).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Writing Data}
+
+\begin{frame}{}
+    \Large \centering Section 4: Writing Data
+\end{frame}
+
+\begin{frame}[fragile]{Saving to Disk}
+    Use the \texttt{write} API to save your results.
+
+    \begin{minted}{python}
+# Write to Parquet (Optimized, Compressed, Columnar)
+df.write.mode("overwrite").parquet("output/data.parquet")
+
+# Write to CSV
+df.write.mode("append").csv("output/logs.csv", header=True)
+    \end{minted}
+
+    \begin{block}{Modes}
+        \begin{itemize}
+            \item \texttt{overwrite}: Replace existing data.
+            \item \texttt{append}: Add to existing data.
+            \item \texttt{error} (default): Throw error if file exists.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{Cleaning:} Use \texttt{na.drop/fill} and \texttt{dropDuplicates} to sanitize data.
+        \item \textbf{Joins:} Combine datasets using shared keys, but be aware of the \textbf{Shuffle} cost.
+        \item \textbf{UDFs:} Powerful but slower; prefer native Spark SQL functions.
+        \item \textbf{Optimization:} Minimize Wide transformations (Shuffles) and use \texttt{cache()} for reused datasets.
+        \item \textbf{Storage:} Prefer \textbf{Parquet} over CSV for big data storage (it retains schema and compresses well).
+    \end{enumerate}
+\end{frame}
+
+\end{document}

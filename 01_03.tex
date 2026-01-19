@@ -1,0 +1,275 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% ========================================
+% THEME SETUP
+% ========================================
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Introduction to PySpark}
+\subtitle{Big Data Processing with Python}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Conceptual Understanding}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the need for distributed computing (scaling beyond one machine).
+            \item \textbf{C2} - Learn the Master-Slave architecture of Apache Spark.
+            \item \textbf{C3} - Understand Lazy Evaluation and the difference between Transformations and Actions.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Initialize a \texttt{SparkSession}.
+            \item \textbf{P2} - Load, manipulate, and query data using PySpark DataFrames.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Why PySpark?}
+
+\begin{frame}{}
+    \Large \centering Section 1: Why PySpark?
+\end{frame}
+
+\begin{frame}{The Limits of Pandas}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Single Machine Limit}
+            Libraries like \texttt{pandas} run on a single machine. 
+            \begin{itemize}
+                \item If you have 16GB RAM and a 100GB dataset, \texttt{pandas} will crash (MemoryError).
+                \item Processing is limited by one CPU's core count.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{The Distributed Solution}
+            \textbf{Apache Spark} distributes data across a cluster of computers.
+            \begin{itemize}
+                \item 100GB dataset is split into chunks.
+                \item 10 computers process 10GB each in parallel.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{What is Apache Spark?}
+    \begin{itemize}
+        \item \textbf{Unified Analytics Engine:} One tool for SQL, Streaming, Machine Learning (MLlib), and Graph processing.
+        \item \textbf{In-Memory Processing:} Unlike its predecessor (Hadoop MapReduce) which wrote to disk constantly, Spark processes data in RAM, making it up to 100x faster.
+        \item \textbf{PySpark:} The Python API for Spark. It lets us write Python code to control the heavy-lifting Java/Scala backend.
+    \end{itemize}
+    
+\end{frame}
+
+%------------------------------------------------
+
+\section{Spark Architecture}
+
+\begin{frame}{}
+    \Large \centering Section 2: Spark Architecture
+\end{frame}
+
+\begin{frame}{Driver and Executors}
+    Spark uses a \textbf{Master-Slave} architecture.
+
+    
+
+    \begin{enumerate}
+        \item \textbf{The Driver (Master):} The "brain." It converts your code into tasks and schedules them.
+        \item \textbf{The Cluster Manager:} Allocates resources (e.g., YARN, Mesos, Kubernetes, or Standalone).
+        \item \textbf{The Executors (Slaves):} The "muscle." They run on worker nodes, execute tasks, and store data.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}{Core Concepts: RDD vs DataFrame}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{RDD (Resilient Distributed Dataset)}
+            \begin{itemize}
+                \item The low-level building block.
+                \item Unstructured collection of objects.
+                \item Harder to optimize; mostly used for low-level control.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{DataFrame}
+            \begin{itemize}
+                \item Structured data (rows and columns).
+                \item Looks like a Pandas DataFrame or SQL Table.
+                \item \textbf{Highly Optimized} by the Catalyst Optimizer.
+                \item The modern standard for 99\% of use cases.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Lazy Evaluation}
+    \begin{alertblock}{Key Concept}
+        Spark is \textbf{Lazy}. It does not compute anything until you explicitly ask for a result.
+    \end{alertblock}
+
+    \begin{itemize}
+        \item \textbf{Transformations (Lazy):} \texttt{filter}, \texttt{select}, \texttt{groupBy}.
+        \begin{itemize}
+            \item Spark just builds a "execution plan" (DAG). It doesn't touch the data yet.
+        \end{itemize}
+        \item \textbf{Actions (Eager):} \texttt{show}, \texttt{count}, \texttt{write}.
+        \begin{itemize}
+            \item Trigger the computation. Spark looks at the plan, optimizes it, and runs it across the cluster.
+        \end{itemize}
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{PySpark Basics}
+
+\begin{frame}{}
+    \Large \centering Section 3: PySpark Basics
+\end{frame}
+
+\begin{frame}[fragile]{1. The SparkSession}
+    The entry point to programming with Spark.
+
+    \begin{minted}{python}
+from pyspark.sql import SparkSession
+
+# Initialize the session
+spark = SparkSession.builder \
+    .appName("MyFirstSparkApp") \
+    .getOrCreate()
+
+# Verify
+print(spark.version)
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{2. Reading Data}
+    Spark can read CSV, JSON, Parquet, and JDBC sources.
+
+    \begin{minted}{python}
+# Read a CSV file
+df = spark.read.csv(
+    "data/users.csv", 
+    header=True, 
+    inferSchema=True
+)
+
+# Display the first 5 rows (Action!)
+df.show(5)
+
+# Print schema (tree structure)
+df.printSchema()
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{3. Transformations}
+    These operations define \textit{what} you want to do.
+
+    \begin{minted}{python}
+# Select specific columns
+df_subset = df.select("name", "age", "city")
+
+# Filter rows (SQL-like syntax)
+df_filtered = df_subset.filter(df_subset.age > 21)
+
+# Grouping and Aggregation
+df_grouped = df_filtered.groupBy("city").count()
+    \end{minted}
+
+    \textit{Note: No data has been processed yet! We are just building the plan.}
+\end{frame}
+
+\begin{frame}[fragile]{4. Running SQL}
+    You can run standard SQL queries against your DataFrames.
+
+    \begin{minted}{python}
+# Register DataFrame as a temporary SQL view
+df.createOrReplaceTempView("people")
+
+# Execute SQL query
+sql_results = spark.sql("""
+    SELECT city, AVG(age) as avg_age
+    FROM people
+    GROUP BY city
+    HAVING AVG(age) > 30
+""")
+
+sql_results.show()
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{Distributed:} PySpark scales Python code from one machine to thousands.
+        \item \textbf{In-Memory:} Faster than traditional disk-based big data tools.
+        \item \textbf{Architecture:} Driver coordinates tasks; Executors run them.
+        \item \textbf{Lazy Evaluation:} Optimizes the entire query plan before executing, saving resources.
+        \item \textbf{API:} DataFrames provide a familiar, Pandas-like interface for distributed data.
+    \end{enumerate}
+\end{frame}
+
+\end{document}

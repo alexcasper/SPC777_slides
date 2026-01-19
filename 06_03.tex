@@ -1,0 +1,250 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% ========================================
+% THEME SETUP
+% ========================================
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont} % For checkmarks and crosses
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{PySpark Part 6: Streaming ML}
+\subtitle{Hyperparameter Tuning and Real-Time Inference}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{The Challenge}    
+        Combining \textbf{Heavy Computation} (Hyperparameter Tuning) with \textbf{Low Latency} (Streaming).
+    \end{block}
+    \begin{block}{Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the \textbf{Offline Training / Online Serving} architecture.
+            \item \textbf{C2} - Learn why we don't typically train models inside a live stream.
+            \item \textbf{P1} - Perform \textbf{CrossValidation} on a batch dataset to find the best model.
+            \item \textbf{P2} - Serialize (save) the pipeline to disk.
+            \item \textbf{P3} - Load the model inside a Streaming query for real-time inference.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Architecture: Offline vs. Online}
+
+\begin{frame}{}
+    \Large \centering Section 1: Architecture
+\end{frame}
+
+\begin{frame}{The "Train Once, Serve Many" Pattern}
+    
+    
+    You generally do \textbf{not} run \texttt{CrossValidator} inside a streaming micro-batch.
+    
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{alertblock}{Why not train on the stream?}
+            \begin{itemize}
+                \item \textbf{Latency:} Training takes minutes/hours. Streams need millisecond responses.
+                \item \textbf{Data Size:} Micro-batches are too small to learn effective patterns.
+            \end{itemize}
+        \end{alertblock}
+        
+        \column{0.5\textwidth}
+        \begin{block}{The Solution}
+            \begin{enumerate}
+                \item \textbf{Offline (Batch):} Tune and train model on historical data.
+                \item \textbf{Export:} Save the best model.
+                \item \textbf{Online (Stream):} Load model and apply it (\texttt{.transform}) to live data.
+            \end{enumerate}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Phase 1: Offline Tuning}
+
+\begin{frame}{}
+    \Large \centering Section 2: Offline Tuning (Batch)
+\end{frame}
+
+\begin{frame}[fragile]{Setup: The Tuning Pipeline}
+    We use historical data (e.g., yesterday's logs) to tune hyperparameters.
+
+    \begin{minted}{python}
+from pyspark.ml import Pipeline
+from pyspark.ml.classification import LogisticRegression
+from pyspark.ml.tuning import CrossValidator, ParamGridBuilder
+from pyspark.ml.evaluation import BinaryClassificationEvaluator
+
+# 1. Load Historical Batch Data
+static_df = spark.read.parquet("data/historical_logs")
+
+# 2. Define the Algorithm
+lr = LogisticRegression(labelCol="is_fraud")
+pipeline = Pipeline(stages=[...assembler, lr])
+
+# 3. Define the Grid (Search Space)
+paramGrid = ParamGridBuilder() \
+    .addGrid(lr.regParam, [0.1, 0.01]) \
+    .addGrid(lr.elasticNetParam, [0.0, 0.5]) \
+    .build()
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Execution: Cross Validation}
+    \begin{minted}{python}
+# 4. Setup CrossValidator
+cv = CrossValidator(
+    estimator=pipeline,
+    estimatorParamMaps=paramGrid,
+    evaluator=BinaryClassificationEvaluator(labelCol="is_fraud"),
+    numFolds=3
+)
+
+# 5. Train (This takes time!)
+cvModel = cv.fit(static_df)
+
+# 6. Extract and Save the Best Model
+best_model = cvModel.bestModel
+best_model.write().overwrite().save("models/fraud_detection_v1")
+    \end{minted}
+    
+    \begin{block}{Outcome}
+        We now have a serialized, optimized model stored on disk/S3.
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Phase 2: Online Inference}
+
+\begin{frame}{}
+    \Large \centering Section 3: Online Inference (Streaming)
+\end{frame}
+
+\begin{frame}[fragile]{Loading the Model}
+    In your separate Streaming Application, load the pre-trained model.
+
+    \begin{minted}{python}
+from pyspark.ml import PipelineModel
+
+# 1. Load the pre-trained PipelineModel
+# This contains the fitted transformers (VectorAssembler) and the Model
+loaded_model = PipelineModel.load("models/fraud_detection_v1")
+    \end{minted}
+
+    \begin{itemize}
+        \item \textbf{Crucial:} We use \texttt{PipelineModel} (the result of training), not \texttt{Pipeline} (the recipe for training).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Applying to the Stream}
+    Spark ML models can transform Streaming DataFrames just like Batch DataFrames!
+
+    \begin{minted}{python}
+# 2. Read Streaming Data (e.g., from Kafka)
+stream_df = spark.readStream.format("kafka")...load()
+
+# 3. Apply the Model
+# The model doesn't know this is a stream; it just sees rows.
+predictions = loaded_model.transform(stream_df)
+
+# 4. Select Results
+# 'probability' column is generated by the model
+alerts = predictions.select("user_id", "amount", "probability") \
+    .filter("probability > 0.9") # High fraud probability
+
+# 5. Write to Sink (e.g., Alert topic)
+query = alerts.writeStream.format("kafka")...start()
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Advanced Considerations}
+
+\begin{frame}{}
+    \Large \centering Section 4: Advanced Considerations
+\end{frame}
+
+\begin{frame}{Model Retraining Strategies}
+    Data changes over time ("Drift"). Your static model will eventually become inaccurate.
+
+    \begin{block}{The Retraining Loop}
+        \begin{enumerate}
+            \item \textbf{Monitoring:} Save streaming predictions and actual outcomes to a Data Lake.
+            \item \textbf{Retraining:} Every night (or week), run the Batch Tuning job (Phase 1) on the newest data.
+            \item \textbf{Versioning:} Save the new model as \texttt{models/fraud\_detection\_v2}.
+            \item \textbf{Redeployment:} Restart the Streaming job to point to \texttt{v2} (or implement a dynamic model loader).
+        \end{enumerate}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{Separation of Concerns:} Heavy lifting (Training/Tuning) happens offline in Batch. Fast logic (Inference) happens online in Streaming.
+        \item \textbf{CrossValidator:} Used on static data to find the optimal hyperparameters.
+        \item \textbf{Serialization:} The bridge between Batch and Streaming is the saved model file.
+        \item \textbf{Inference:} \texttt{model.transform()} works seamlessly on streaming DataFrames.
+    \end{enumerate}
+    
+\end{frame}
+
+\end{document}

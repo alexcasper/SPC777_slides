@@ -1,0 +1,267 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 2: Managing AWS Resources}
+\subtitle{Providers, Core Infrastructure, and Dependencies}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand Terraform Providers and the Registry.
+            \item \textbf{C2} - Understand implicit vs. explicit resource dependencies.
+            \item \textbf{C3} - Learn how to query existing infrastructure with Data Sources.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Provision a VPC, Subnets, and Security Groups.
+            \item \textbf{P2} - Deploy an EC2 instance into a custom network.
+            \item \textbf{P3} - Use a Data Source to find the latest Amazon Linux AMI.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Terraform Providers}
+
+\begin{frame}{}
+    \Large \centering Section 1: Terraform Providers
+\end{frame}
+
+\begin{frame}{What is a Provider?}
+    
+
+[Image of Terraform provider architecture]
+
+    \begin{block}{The Bridge to the API}
+        Terraform doesn't know how to talk to AWS, Azure, or Kubernetes natively.
+        It uses \textbf{Providers} (plugins) to handle API interactions.
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Registry:} \url{registry.terraform.io} is where you find documentation.
+        \item \textbf{Versioning:} Use \texttt{required\_providers} to pin versions and prevent breaking changes.
+        \item \textbf{.terraform.lock.hcl:} Ensures every team member uses the exact same provider version.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Core AWS Resources}
+
+\begin{frame}{}
+    \Large \centering Section 2: Core AWS Resources
+\end{frame}
+
+\begin{frame}[fragile]{The VPC (Networking)}
+    Everything starts with a network.
+
+    \begin{minted}{hcl}
+resource "aws_vpc" "main" {
+  cidr_block = "10.0.0.0/16"
+  
+  tags = {
+    Name = "main-vpc"
+  }
+}
+
+resource "aws_subnet" "web" {
+  vpc_id     = aws_vpc.main.id  # Reference the VPC above
+  cidr_block = "10.0.1.0/24"
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Security Groups (Firewall)}
+    \begin{minted}{hcl}
+resource "aws_security_group" "allow_ssh" {
+  name        = "allow_ssh"
+  description = "Allow SSH inbound traffic"
+  vpc_id      = aws_vpc.main.id
+
+  ingress {
+    description = "SSH from anywhere"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{EC2 Instance (Compute)}
+    \begin{minted}{hcl}
+resource "aws_instance" "web" {
+  ami           = "ami-0c55b159cbfafe1f0" # Hardcoded ID (We can improve this!)
+  instance_type = "t2.micro"
+  subnet_id     = aws_subnet.web.id
+  
+  vpc_security_group_ids = [aws_security_group.allow_ssh.id]
+
+  tags = {
+    Name = "HelloWorld"
+  }
+}
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Dependencies}
+
+\begin{frame}{}
+    \Large \centering Section 3: Dependencies
+\end{frame}
+
+\begin{frame}{Implicit vs. Explicit}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Implicit (Automatic)}
+            Terraform sees \texttt{vpc\_id = aws\_vpc.main.id} and knows it \textit{must} build the VPC before the Subnet.
+            This is the standard way.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Explicit (Manual)}
+            Sometimes relationships aren't visible in attributes (e.g., an S3 bucket policy must wait for the bucket).
+            Use \texttt{depends\_on = [aws\_s3\_bucket.example]}.
+        \end{block}
+    \end{columns}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Data Sources}
+
+\begin{frame}{}
+    \Large \centering Section 4: Data Sources
+\end{frame}
+
+\begin{frame}{Reading Existing Infrastructure}
+    \begin{block}{Data Sources}
+        Allow Terraform to \textbf{read} information from the cloud API without managing the resource.
+        \textit{Example: "Find me the ID of the default VPC" or "Get the latest Ubuntu AMI ID."}.
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Dynamic AMI Lookup}
+    Never hardcode AMI IDs again!
+
+    \begin{minted}{hcl}
+data "aws_ami" "amazon_linux" {
+  most_recent = true
+  owners      = ["amazon"]
+
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.*-x86_64"]
+  }
+}
+
+resource "aws_instance" "web" {
+  ami = data.aws_ami.amazon_linux.id  # Use the looked-up ID
+  # ...
+}
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Lab
+\end{frame}
+
+\begin{frame}{Activity: Building a Network}
+    \begin{block}{Goal}
+        Provision a complete custom network stack and launch a server into it.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Create a \textbf{VPC} (10.0.0.0/16).
+        \item Create a \textbf{Public Subnet} (10.0.1.0/24) and Internet Gateway.
+        \item Create a \textbf{Route Table} to route 0.0.0.0/0 to the Gateway.
+        \item Create a \textbf{Security Group} allowing port 22 and 80.
+        \item Use a \textbf{Data Source} to find the latest Amazon Linux AMI.
+        \item Launch an \textbf{EC2 Instance} in your subnet with that AMI.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Providers} connect HCL to Cloud APIs.
+        \item \textbf{Resources} (VPC, SG, EC2) define the infrastructure we want to build.
+        \item \textbf{Implicit Dependencies} rely on attribute references (\texttt{resource.name.id}).
+        \item \textbf{Explicit Dependencies} use \texttt{depends\_on} for hidden relationships.
+        \item \textbf{Data Sources} let us query the cloud for dynamic information (like AMIs).
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Variables, Outputs, and Configuration Management.
+\end{frame}
+
+\end{document}

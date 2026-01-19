@@ -1,0 +1,242 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+\usepackage{substr}
+
+% Theme Path Configuration
+\makeatletter
+\def\input@path{{theme/}} 
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Session 4: State Management}
+\subtitle{Remote State, Locking, and Collaboration}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% OVERVIEW
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the purpose and structure of Terraform State.
+            \item \textbf{C2} - Understand the risks of local state in team environments.
+            \item \textbf{C3} - Master Remote State (S3) and State Locking (DynamoDB).
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Configure a Remote Backend using AWS S3.
+            \item \textbf{P2} - Implement State Locking with DynamoDB.
+            \item \textbf{P3} - Use state commands (\texttt{mv}, \texttt{rm}, \texttt{list}) to manipulate state.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Understanding State}
+
+\begin{frame}{}
+    \Large \centering Section 1: Understanding Terraform State
+\end{frame}
+
+\begin{frame}{The State File}
+    \begin{block}{What is it?}
+        Terraform must map your configuration (\texttt{main.tf}) to real-world resources (AWS IDs).
+        It stores this mapping in a JSON file called \textbf{State} (\texttt{terraform.tfstate}).
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Mapping:} Links \texttt{aws\_instance.web} to \texttt{i-0123456789}.
+        \item \textbf{Metadata:} Tracks dependencies and configuration versions.
+        \item \textbf{Performance:} Caches attributes to speed up \texttt{plan} operations.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{The Problem with Local State}
+    By default, state is stored locally on your laptop. This is dangerous for teams:
+    
+    \begin{enumerate}
+        \item \textbf{No Collaboration:} How does your colleague update the stack you built?
+        \item \textbf{No Locking:} Two people running \texttt{apply} at the same time can corrupt the file.
+        \item \textbf{Security:} State files store output values in plain text (potentially sensitive).
+        \item \textbf{Durability:} If your laptop dies, the state is lost.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Remote State (S3)}
+
+\begin{frame}{}
+    \Large \centering Section 2: Remote State \& Backends
+\end{frame}
+
+\begin{frame}{Remote Backends}
+    \begin{block}{Solution}
+        Store the state file in a shared, remote location.
+        \begin{itemize}
+            \item AWS S3 (Standard for AWS users)
+            \item Terraform Cloud
+            \item Azure Blob Storage / GCS
+        \end{itemize}
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Encryption:} S3 supports encryption at rest.
+        \item \textbf{Versioning:} Enable bucket versioning to rollback state if corrupted.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Configuring the Backend}
+    \begin{minted}{hcl}
+terraform {
+  backend "s3" {
+    bucket         = "my-terraform-state-bucket"
+    key            = "prod/terraform.tfstate"
+    region         = "us-east-1"
+    encrypt        = true
+    dynamodb_table = "terraform-locks"
+  }
+}
+    \end{minted}
+    
+    \begin{alertblock}{Initialization}
+        After adding this block, you must run \texttt{terraform init}.
+        Terraform will ask to migrate your existing local state to S3.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{State Locking}
+
+\begin{frame}{}
+    \Large \centering Section 3: State Locking
+\end{frame}
+
+\begin{frame}{Preventing Race Conditions}
+    
+
+[Image of state locking diagram preventing concurrent writes]
+
+    \begin{block}{Locking}
+        When an operation (\texttt{plan} or \texttt{apply}) starts, Terraform "locks" the state.
+        If someone else tries to run Terraform, it will fail and tell them to wait.
+    \end{block}
+
+    \begin{itemize}
+        \item S3 alone does \textbf{not} support locking.
+        \item We use \textbf{DynamoDB} alongside S3 to handle the lock file.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{State Management}
+
+\begin{frame}{}
+    \Large \centering Section 4: State Management Commands
+\end{frame}
+
+\begin{frame}{Never Edit State Manually!}
+    \begin{alertblock}{Warning}
+        Never open \texttt{terraform.tfstate} in a text editor and change JSON. You will corrupt it.
+    \end{alertblock}
+
+    Use the CLI commands instead:
+    \begin{itemize}
+        \item \texttt{terraform state list}: Show all resources.
+        \item \texttt{terraform state show <resource>}: Inspect details.
+        \item \texttt{terraform state mv <source> <dest>}: Rename a resource without destroying it.
+        \item \texttt{terraform state rm <resource>}: Stop tracking a resource (keep it in AWS, remove from Terraform).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{}
+    \Large \centering Section 5: Hands-on Lab
+\end{frame}
+
+\begin{frame}{Activity: Migrate to Remote State}
+    \begin{block}{Goal}
+        Move your local project to a robust remote backend with locking.
+    \end{block}
+
+    \textbf{Steps:}
+    \begin{enumerate}
+        \item Manually create an S3 Bucket (Enable Versioning!).
+        \item Manually create a DynamoDB Table (Partition key: \texttt{LockID}).
+        \item Add the \texttt{backend "s3"} block to your \texttt{main.tf}.
+        \item Run \texttt{terraform init}.
+        \item Type "yes" to migrate state.
+        \item delete your local \texttt{terraform.tfstate} file and verify \texttt{plan} still works.
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{State File:} The single source of truth linking code to reality.
+        \item \textbf{Local State:} Risky and prevents collaboration.
+        \item \textbf{Remote Backend:} Use S3 for storage and DynamoDB for locking.
+        \item \textbf{Best Practices:} Enable versioning, encryption, and never edit manually.
+        \item \textbf{CLI Tools:} Use \texttt{terraform state} commands for refactoring.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Modules and Code Reusability.
+\end{frame}
+
+\end{document}

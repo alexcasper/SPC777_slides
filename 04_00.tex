@@ -2,11 +2,10 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-\usepackage{substr}
 
-% Theme Path Configuration
+\usepackage{substr}
 \makeatletter
-\def\input@path{{theme/}} % Ensure this points to where your .sty files are
+\def\input@path{{theme/}} 
 \makeatother
 
 \usetheme{qmul}
@@ -20,8 +19,8 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 4: Docker Compose}
-\subtitle{Orchestrating Multi-Container Applications}
+\title{Session 7: Data Warehousing and NoSQL}
+\subtitle{BigQuery, Columnar Storage, and Firestore}
 
 \author{Cloud Beamer}
 
@@ -31,10 +30,6 @@
     Queen Mary, University of London
 }
 \date{\today}
-
-%----------------------------------------------------------------------------------------
-%    PRESENTATION SLIDES
-%----------------------------------------------------------------------------------------
 
 \begin{document}
 
@@ -48,289 +43,226 @@
 % ========================================
 % OVERVIEW
 % ========================================
-\setbeamertemplate{section in toc}{%
-  \leavevmode%
-  \inserttocsection\par%
-}
-\setbeamertemplate{subsection in toc}{
-  \leavevmode
-  \inserttocsubsection\par}
-
 \begin{frame}{Overview}
     \tableofcontents
 \end{frame}
 
-%------------------------------------------------
-
+% ========================================
+% LEARNING OBJECTIVES
+% ========================================
 \begin{frame}{Learning Objectives}
-    \begin{block}{Session Objectives}    
+    \begin{block}{Conceptual Objectives}    
         \begin{itemize}
-        \item \textbf{C1} - Understand the purpose and benefits of Docker Compose.
-        \item \textbf{C2} - Understand the structure of \texttt{docker-compose.yml} files.
-        \item \textbf{C3} - Configure networks and dependencies between services.
+            \item \textbf{C1} - Distinguish between OLTP (Transactional) and OLAP (Analytical) workloads.
+            \item \textbf{C2} - Understand the mechanics and benefits of Columnar Storage.
+            \item \textbf{C3} - Explore NoSQL paradigms, specifically Document Stores.
         \end{itemize}
     \end{block}
     \begin{block}{Practical Skills}    
         \begin{itemize}
-            \item \textbf{P1} - Write Docker Compose files for multi-container apps.
-            \item \textbf{P2} - Manage application lifecycle with Compose commands (\texttt{up}, \texttt{down}).
-            \item \textbf{P3} - Orchestrate a complete stack (Frontend, Backend, Database).
+            \item \textbf{P1} - Query massive datasets using Google BigQuery (SQL).
+            \item \textbf{P2} - Structure and retrieve data in Google Firestore.
         \end{itemize}
     \end{block}
 \end{frame}
 
 %------------------------------------------------
+% MAIN CONTENT
+%------------------------------------------------
 
-\section{Introduction to Docker Compose}
+\section{Data Warehousing Concepts}
 
-\begin{frame}{}
-    \Large \centering Section 1: Introduction to Docker Compose
-\end{frame}
-
-\begin{frame}{What is Docker Compose?}
-    \begin{block}{Definition}
-        Docker Compose is a tool for defining and running multi-container Docker applications.
-    \end{block}
-    
-    \begin{itemize}
-    \item Instead of running multiple \texttt{docker run} commands with complex flags... \item You define your entire application stack (services, networks, volumes) in a single \textbf{YAML} file.
-        \item You start the entire app with a single command: \texttt{docker compose up}.
-    \end{itemize}
-\end{frame}
-
-\begin{frame}{Why use Compose?}
+\begin{frame}{The Need for a Data Warehouse}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{alertblock}{Without Compose}
-            \texttt{docker network create mynet}\\
-            \texttt{docker run -d --net mynet db...}\\
-            \texttt{docker run -d --net mynet -p 80:80 web...}
-        \end{alertblock}
+        \begin{block}{Operational Databases (OLTP)}
+            \begin{itemize}
+                \item Optimized for \textbf{transactional} updates (INSERT, UPDATE, DELETE).
+                \item Row-based storage (e.g., PostgreSQL, MySQL).
+                \item \textit{Goal:} Fast, atomic transactions for daily operations.
+            \end{itemize}
+        \end{block}
         
         \column{0.5\textwidth}
-        \begin{block}{With Compose}
-            \texttt{docker compose up}
+        \begin{block}{Data Warehouses (OLAP)}
+            \begin{itemize}
+                \item Optimized for \textbf{analytical} queries (SELECT, SUM, AVG).
+                \item Columnar storage (e.g., BigQuery, Redshift, Snowflake).
+                \item \textit{Goal:} Aggregating massive datasets to find trends.
+            \end{itemize}
         \end{block}
     \end{columns}
-
-    \vspace{1em}
-    \textbf{Benefits:}
-    \begin{itemize}
-    \item \textbf{Infrastructure as Code:} Your configuration is version controlled[cite: 5].
-        \item \textbf{Simplified Workflow:} Easy for new developers to spin up the environment.
-        \item \textbf{Isolation:} Creates isolated environments for different projects[cite: 42].
-    \end{itemize}
 \end{frame}
 
-%------------------------------------------------
-
-\section{The Compose File}
-
-\begin{frame}{}
-    \Large \centering Section 2: The Compose File
-\end{frame}
-
-\begin{frame}[fragile]{File Structure (docker-compose.yml)}
-    \begin{minted}{yaml}
-version: '3.8'  # Optional in newer versions
-services:
-  web:
-    build: ./app          # Build from Dockerfile
-    ports:
-      - "8080:80"
-    depends_on:
-      - db
-  db:
-    image: postgres:14    # Use pre-built image
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-volumes:
-  pgdata:                 # Define named volume
-    \end{minted}
-\end{frame}
-
-\begin{frame}{Key Concepts: Services}
-    \begin{block}{Service}
-        A service is a container definition in Compose. It scales across one or more replicas.
-    \end{block}
-
-    \begin{itemize}
-        \item \textbf{build}: Path to a directory containing a \texttt{Dockerfile}.
-        \item \textbf{image}: Name of an image from a registry (e.g., Docker Hub).
-        \item \textbf{environment}: Set environment variables (list or file).
-        \item \textbf{depends\_on}: Controls startup order (e.g., start DB before Web).
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Essential Commands}
-
-\begin{frame}{}
-    \Large \centering Section 3: Essential Commands
-\end{frame}
-
-\begin{frame}[fragile]{Lifecycle Commands}
-    \begin{minted}{bash}
-# Start the application (builds if necessary)
-docker compose up
-
-# Start in Detached Mode (Background)
-docker compose up -d
-
-# Stop containers and REMOVE network/containers
-docker compose down
-
-# Stop containers but KEEP them (rarely used)
-docker compose stop
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Management Commands}
-    \begin{minted}{bash}
-# List services and their status
-docker compose ps
-
-# View logs for all services
-docker compose logs -f
-
-# View logs for a specific service
-docker compose logs -f web
-
-# Execute a command inside a running service
-docker compose exec web bash
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Rebuilding}
-    If you change your code or Dockerfile, you often need to rebuild.
-
-    \begin{minted}{bash}
-# Rebuild images and restart containers
-docker compose up -d --build
-    \end{minted}
-
-    \begin{alertblock}{Tip}
-        Docker Compose caches builds just like the standard Docker CLI.
+\begin{frame}{Row-Oriented vs. Column-Oriented Storage}
+    \begin{alertblock}{The Key Difference}
+        How the data is physically laid out on the disk determines performance.
     \end{alertblock}
+
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{Row-Oriented (Transactional)} \\
+        Data stored record by record.
+        \vspace{0.5em}
+        
+        \texttt{[1, Alice, UK]; [2, Bob, US]; ...}
+        
+        \vspace{0.5em}
+        \textit{Fast to write a new user. Slow to "find average age of all users" (must read every name and country too).}
+
+        \column{0.5\textwidth}
+        \textbf{Column-Oriented (Analytical)} \\
+        Data stored attribute by attribute.
+        \vspace{0.5em}
+        
+        \texttt{[1, 2]; [Alice, Bob]; [UK, US]}
+        
+        \vspace{0.5em}
+        \textit{Fast to "find average age" (only read the Age block). Slow to write a single new record.}
+    \end{columns}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Networking and Dependencies}
+\section{Google BigQuery}
 
 \begin{frame}{}
-    \Large \centering Section 4: Networking and Dependencies
+    \Large \centering Section 2: Google BigQuery
 \end{frame}
 
-\begin{frame}{Networking in Compose}
-    \begin{block}{Automatic Discovery}
-        By default, Compose sets up a single network for your app.
+\begin{frame}{What is BigQuery?}
+    \begin{block}{Definition}
+        A serverless, highly scalable, and cost-effective multi-cloud data warehouse designed for business agility.
     \end{block}
 
     \begin{itemize}
-        \item Each container joins this network.
-        \item Containers can reach each other using the \textbf{Service Name} as the hostname.
+        \item \textbf{Serverless:} No infrastructure to manage; Google handles scaling.
+        \item \textbf{SQL Interface:} Uses standard ANSI SQL (familiar syntax).
+        \item \textbf{Petabyte Scale:} Can scan terabytes of data in seconds.
+        \item \textbf{Separation of Storage and Compute:} You pay for storage (cheap) and query processing (on-demand) separately.
     \end{itemize}
-
-    \textbf{Example:}
-    If your web service needs to connect to the database, the connection string uses the service name \texttt{db}:
-    \texttt{postgres://user:pass@\textbf{db}:5432/mydb}
 \end{frame}
 
-\begin{frame}[fragile]{Environment Variables}
-    \begin{minted}{yaml}
-services:
-  db:
-    image: mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: example
-  web:
-    image: wordpress
-    environment:
-      - WORDPRESS_DB_HOST=db
-      - WORDPRESS_DB_PASSWORD=example
+\begin{frame}[fragile]{BigQuery Example: Analyzing Public Data}
+    \begin{minted}{sql}
+-- Find the most popular programming languages on GitHub
+-- (Public Dataset: github_repos)
+
+SELECT
+  t.language,
+  COUNT(*) as repo_count
+FROM `bigquery-public-data.github_repos.languages`,
+UNNEST(language) as t
+GROUP BY t.language
+ORDER BY repo_count DESC
+LIMIT 5;
     \end{minted}
 
     \begin{itemize}
-        \item \texttt{web} can talk to \texttt{db} because they are on the same default network.
-       \item Environment variables configure the connection details.
+        \item This query might scan 500GB of data.
+        \item Because it only selects the `language` column, BigQuery ignores the `code`, `commits`, and `author` columns, making it blazing fast.
     \end{itemize}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Hands-on Exercise}
+\section{NoSQL and Firestore}
 
 \begin{frame}{}
-    \Large \centering Section 5: Hands-on Exercise
+    \Large \centering Section 3: NoSQL and Firestore
 \end{frame}
 
-\begin{frame}{Activity: Three-Tier Stack}
-    \begin{block}{Goal}
-        Create a complete application stack with Docker Compose:
+\begin{frame}{Beyond Relational Databases: NoSQL}
+    Not all data fits neatly into tables with strict schemas.
+    
+    \begin{block}{Types of NoSQL Databases}
         \begin{enumerate}
-            \item \textbf{Frontend:} Nginx (Web Server)
-            \item \textbf{Backend:} Python/Node.js App
-            \item \textbf{Database:} PostgreSQL/MongoDB
+            \item \textbf{Key-Value:} (e.g., Redis) - Fast lookups, simple caching.
+            \item \textbf{Document:} (e.g., MongoDB, Firestore) - JSON-like flexible schemas.
+            \item \textbf{Wide-Column:} (e.g., Cassandra, Bigtable) - High write throughput.
+            \item \textbf{Graph:} (e.g., Neo4j) - Complex relationship mapping.
         \end{enumerate}
     \end{block}
-    
 \end{frame}
 
-\begin{frame}[fragile]{The Docker Compose File}
-    \begin{minted}{yaml}
-version: '3.8'
-services:
-  frontend:
-    image: nginx:alpine
-    ports: ["80:80"]
-    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf"]
-    depends_on: ["backend"]
-  backend:
-    build: ./api
-    environment: ["DB_HOST=database"]
-    depends_on: ["database"]
-  database:
-    image: postgres:13
-    environment: ["POSTGRES_PASSWORD=secret"]
-    volumes: ["db-data:/var/lib/postgresql/data"]
-volumes:
-  db-data:
-    \end{minted}
+\begin{frame}{Google Cloud Firestore}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{What is Firestore?}
+            A flexible, scalable NoSQL cloud database for storing and syncing data for client- and server-side development.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{itemize}
+            \item \textbf{Data Model:} Documents organized into Collections.
+            \item \textbf{Real-time:} Listeners can push updates to clients instantly (great for chat apps, live dashboards).
+            \item \textbf{Offline Support:} SDKs cache data locally for mobile apps.
+        \end{itemize}
+    \end{columns}
 \end{frame}
 
-\begin{frame}[fragile]{Executing the Stack}
-    \begin{minted}{bash}
-# 1. Create the directories and files (api/Dockerfile, etc.)
+\begin{frame}[fragile]{Firestore Data Model: JSON-like}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{Collection: Users}
+        \begin{minted}{json}
+"user_123": {
+  "name": "Cloud Beamer",
+  "roles": ["admin", "editor"],
+  "preferences": {
+    "theme": "dark",
+    "notifications": true
+  }
+}
+        \end{minted}
+        
+        \column{0.5\textwidth}
+        \textbf{Hierarchy}
+        \begin{itemize}
+            \item Documents can contain sub-collections.
+            \item Example: \texttt{/users/user\_123/posts/post\_99}
+            \item No strict schema enforcement (documents in the same collection can have different fields).
+        \end{itemize}
+    \end{columns}
+\end{frame}
 
-# 2. Start the stack in the background
-docker compose up -d
-
-# 3. Check status
-docker compose ps
-
-# 4. Inspect the database logs
-docker compose logs -f database
-
-# 5. Tear it all down
-docker compose down
+\begin{frame}[fragile]{Coding: Firestore (Python)}
+    \begin{minted}{python}
+from google.cloud import firestore
+# Initialize Client
+db = firestore.Client()
+# 1. Add Data (Create a Document)
+doc_ref = db.collection("users").document("alovelace")
+doc_ref.set({
+    "first": "Ada",
+    "last": "Lovelace",
+    "born": 1815
+})
+# 2. Read Data
+users_ref = db.collection("users")
+docs = users_ref.stream()
+for doc in docs:
+    print(f"{doc.id} => {doc.to_dict()}")
     \end{minted}
 \end{frame}
 
 %------------------------------------------------
 
-\begin{frame}{Summary}
-    \begin{itemize}
-        \item \textbf{Docker Compose} orchestrates multi-container applications.
-        \item \textbf{YAML Configuration:} Defines services, networks, and volumes declaratively.
-        \item \textbf{Networking:} Service names act as hostnames for internal communication.
-        \item \textbf{Workflow:} \texttt{docker compose up} to start, \texttt{down} to stop and clean up.
-        \item \textbf{Persistence:} Named volumes can be defined globally and mounted to services.
-    \end{itemize}
-    
-    \vspace{1em}
-    \textbf{Next Session:} Advanced Topics - GPU, Registry, and Logging.
+\section{Choosing the Right Storage}
+
+\begin{frame}{Comparison Summary}
+    \begin{table}[]
+        \centering
+        \small
+        \begin{tabular}{@{}p{2.5cm}p{3.5cm}p{3.5cm}p{3.5cm}@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Cloud SQL (SQL)} & \textbf{BigQuery (OLAP)} & \textbf{Firestore (NoSQL)} \\ \midrule
+        \textbf{Primary Use} & Transactional Apps (ERP, CRM, Web) & Analytics, Reporting, ML & Mobile Apps, Real-time data, Content Mgmt \\ \midrule
+        \textbf{Structure} & Tables, Rows, Foreign Keys & Tables, Columns & Collections, Documents (JSON) \\ \midrule
+        \textbf{Scale} & Vertical (bigger machine) & Petabytes (Serverless) & Horizontal (Automatic) \\ \midrule
+        \textbf{Cost Model} & Hourly for instance size & Per query / Per storage & Reads/Writes/Storage \\ \bottomrule
+        \end{tabular}
+    \end{table}
 \end{frame}
 
 \end{document}

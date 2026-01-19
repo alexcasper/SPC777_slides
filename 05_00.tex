@@ -2,11 +2,10 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-\usepackage{substr}
 
-% Theme Path Configuration
+\usepackage{substr}
 \makeatletter
-\def\input@path{{theme/}} % Ensure this points to where your .sty files are
+\def\input@path{{theme/}} 
 \makeatother
 
 \usetheme{qmul}
@@ -20,8 +19,8 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 5: Advanced Docker Topics}
-\subtitle{Registries, GPUs, and Logging}
+\title{Session 6: Cloud Messaging and Queues}
+\subtitle{FIFO, Pub/Sub, and Google Cloud Implementation}
 
 \author{Cloud Beamer}
 
@@ -31,10 +30,6 @@
     Queen Mary, University of London
 }
 \date{\today}
-
-%----------------------------------------------------------------------------------------
-%    PRESENTATION SLIDES
-%----------------------------------------------------------------------------------------
 
 \begin{document}
 
@@ -48,276 +43,182 @@
 % ========================================
 % OVERVIEW
 % ========================================
-\setbeamertemplate{section in toc}{%
-  \leavevmode%
-  \inserttocsection\par%
-}
-\setbeamertemplate{subsection in toc}{
-  \leavevmode
-  \inserttocsubsection\par}
-
 \begin{frame}{Overview}
     \tableofcontents
 \end{frame}
 
-%------------------------------------------------
-
+% ========================================
+% LEARNING OBJECTIVES
+% ========================================
 \begin{frame}{Learning Objectives}
-    \begin{block}{Session Objectives}    
+    \begin{block}{Conceptual Objectives}    
         \begin{itemize}
-            \item \textbf{C1} - Understand Docker Hub and private registry workflows.
-            \item \textbf{C2} - Configure GPU access for containerized applications.
-            \item \textbf{C3} - Implement centralized logging architectures.
+            \item \textbf{C1} - Understand asynchronous messaging and decoupling in distributed systems.
+            \item \textbf{C2} - Differentiate between Point-to-Point (FIFO) and Publish/Subscribe patterns.
+            \item \textbf{C3} - Identify equivalent services across major cloud providers (GCP, AWS, Azure).
         \end{itemize}
     \end{block}
     \begin{block}{Practical Skills}    
         \begin{itemize}
-            \item \textbf{P1} - Push and pull images to/from a registry.
-            \item \textbf{P2} - Run GPU-accelerated workloads (CUDA/TensorFlow).
-            \item \textbf{P3} - Setup Fluentd for log aggregation.
+            \item \textbf{P1} - Create Topics and Subscriptions in Google Cloud Pub/Sub.
+            \item \textbf{P2} - Implement a basic publisher and subscriber using Python.
         \end{itemize}
     \end{block}
 \end{frame}
 
 %------------------------------------------------
-
-\section{Docker Registry Operations}
-
-\begin{frame}{}
-    \Large \centering Section 1: Docker Registry Operations
-\end{frame}
-
-\begin{frame}{The Docker Registry}
-    \begin{block}{Concept}
-        A \textbf{Registry} is a server-side application that stores and distributes Docker images.
-    \end{block}
-
-    \begin{itemize}
-        \item \textbf{Docker Hub:} The default public registry.
-        \item \textbf{Private Registries:} Self-hosted (e.g., Harbor) or Cloud Providers (AWS ECR, Azure ACR, Google GCR).
-    \end{itemize}
-
-    \begin{alertblock}{Image Naming Convention}
-        To push an image, it must be named correctly:
-        \texttt{<registry\_url>/<username>/<image\_name>:<tag>}
-    \end{alertblock}
-\end{frame}
-
-\begin{frame}[fragile]{Tagging and Pushing}
-    \begin{minted}{bash}
-# 1. Login to Docker Hub
-docker login
-
-# 2. Tag an existing local image
-# Syntax: docker tag <source_image> <target_name>
-docker tag myapp:latest myusername/myapp:v1.0
-
-# 3. Push the image to the registry
-docker push myusername/myapp:v1.0
-    \end{minted}
-
-    \vspace{0.5em}
-    Once pushed, anyone (or authorized users) can run:
-    \texttt{docker run myusername/myapp:v1.0}
-\end{frame}
-
+% MAIN CONTENT
 %------------------------------------------------
 
-\section{GPU Support}
+\section{Core Concepts: Queues and Decoupling}
 
-\begin{frame}{}
-    \Large \centering Section 2: GPU Support
-\end{frame}
-
-\begin{frame}{Running GPU Workloads}
-    \begin{block}{The Challenge}
-        By default, containers do not see the host's GPU hardware.
-    \end{block}
-
-    \begin{block}{The Solution: NVIDIA Container Toolkit}
-        A wrapper that allows Docker containers to access NVIDIA GPUs.
-    \end{block}
-
-    \textbf{Prerequisites:}
-    \begin{enumerate}
-        \item NVIDIA Drivers installed on the host.
-        \item NVIDIA Container Toolkit installed.
-        \item Docker Daemon configured with the `nvidia` runtime.
-    \end{enumerate}
-\end{frame}
-
-\begin{frame}[fragile]{The \texttt{--gpus} Flag}
-    \begin{minted}{bash}
-# Access ALL GPUs
-docker run --gpus all nvidia/cuda:11.0-base nvidia-smi
-
-# Access specific GPUs (Device 0 and 1)
-docker run --gpus '"device=0,1"' myapp
-    \end{minted}
-
-    \begin{alertblock}{Verification}
-        If configured correctly, running \texttt{nvidia-smi} inside the container should list the GPU details just like the host.
-    \end{alertblock}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Centralized Logging}
-
-\begin{frame}{}
-    \Large \centering Section 3: Centralized Logging
-\end{frame}
-
-\begin{frame}{Why Centralized Logging?}
+\begin{frame}{Why do we need Queues?}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{block}{The Problem}
-            Containers are ephemeral. If a container crashes and is removed, its logs (stdout/stderr) are gone forever.
+        \begin{block}{The Problem: Tight Coupling}
+            In synchronous systems (like REST APIs), if Service A calls Service B and Service B is down, the whole process fails.
         \end{block}
         
         \column{0.5\textwidth}
-        \begin{block}{The Solution}
-            Stream logs \textbf{out} of the container immediately to a central collector (e.g., Elasticsearch, Splunk, CloudWatch).
+        \begin{block}{The Solution: Asynchronous Messaging}
+            Service A sends a message to a \textbf{Queue} and continues working. Service B processes the message when it is ready.
         \end{block}
+    \end{columns}
+    
+    \vspace{1em}
+    \begin{alertblock}{Key Benefit: Decoupling}
+        Decoupling ensures that a failure in one component does not immediately crash the entire system.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Pattern 1: Point-to-Point (FIFO)}
+    \begin{block}{First-In-First-Out (FIFO)}
+        Messages are processed in the exact order they arrive.
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{One-to-One:} One producer sends a message; only \textbf{one} consumer receives and processes it.
+        \item \textbf{Ordering:} Strict ordering is preserved (Consumer receives Message 1, then Message 2).
+        \item \textbf{Use Case:} Financial transactions, order processing, task lists.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Pattern 2: Publish/Subscribe (Pub/Sub)}
+    \begin{block}{One-to-Many Broadcasting}
+        A \textbf{Publisher} sends a message to a \textbf{Topic}. Multiple \textbf{Subscribers} can listen to that Topic.
+    \end{block}
+
+    \begin{columns}
+        \column{0.6\textwidth}
+        \begin{itemize}
+            \item \textbf{Topic:} A named resource to which messages are sent.
+            \item \textbf{Subscription:} Represents the stream of messages from a specific topic.
+            \item \textbf{Fan-out:} One event (e.g., "User Signup") can trigger multiple independent actions (Email Service, Analytics Service, Logging Service).
+        \end{itemize}
+        \column{0.4\textwidth}
+        \centering
+        % Conceptual Diagram Placeholder
+        \tikz\node[draw,cloud, minimum width=2cm, minimum height=1.5cm] {Topic};
     \end{columns}
 \end{frame}
 
-\begin{frame}[fragile]{Logging Drivers}
-    Docker supports pluggable logging drivers.
-
-    \begin{minted}{bash}
-# Use the Fluentd driver
-docker run \
-  --log-driver=fluentd \
-  --log-opt fluentd-address=localhost:24224 \
-  --log-opt tag="myapp.web" \
-  myapp
-    \end{minted}
-
-    \textbf{Fluentd} acts as a unified logging layer, collecting data from containers and forwarding it to storage.
-\end{frame}
-
-\begin{frame}[fragile]{Compose Configuration for Logging}
-    \begin{minted}{yaml}
-services:
-  web:
-    image: myapp:v1
-    logging:
-      driver: fluentd
-      options:
-        fluentd-address: "localhost:24224"
-        tag: "docker.{{.Name}}"
-    \end{minted}
-    
-    \textit{This setup ensures logs are never stored locally on the container filesystem.}
-\end{frame}
-
 %------------------------------------------------
 
-\section{Best Practices and Security}
+\section{Google Cloud Pub/Sub}
 
 \begin{frame}{}
-    \Large \centering Section 4: Best Practices and Security
+    \Large \centering Section 2: Google Cloud Pub/Sub
 \end{frame}
 
-\begin{frame}{Image Optimization}
-    \begin{itemize}
-        \item \textbf{Use Small Base Images:} Prefer \texttt{alpine} over \texttt{ubuntu} where possible.
-        \item \textbf{Minimize Layers:} Combine \texttt{RUN} commands.
-        \item \textbf{.dockerignore:} Prevent secrets and large files from entering the build context.
-        \item \textbf{Multi-stage Builds:} Separate build tools from runtime artifacts.
-    \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{Security: Non-Root User}
-    \begin{alertblock}{Risk}
-        Running as \texttt{root} (default) increases the attack surface if the container escapes.
-    \end{alertblock}
-
-    \begin{minted}{dockerfile}
-# Dockerfile
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-USER appuser
-CMD ["./myapp"]
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Resource Limits}
-    Prevent a single container from crashing the host by consuming all RAM/CPU.
-
-    \begin{minted}{bash}
-# Limit memory to 512MB and CPU to 1 core
-docker run -d \
-  --memory="512m" \
-  --cpus="1.0" \
-  nginx
-    \end{minted}
-    
-    \textit{Essential for multi-tenant environments.}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Troubleshooting}
-
-\begin{frame}{}
-    \Large \centering Section 5: Troubleshooting
-\end{frame}
-
-\begin{frame}[fragile]{Diagnostic Commands}
-    \begin{minted}{bash}
-# 1. Inspect configuration (IPs, Volumes, Env Vars)
-docker inspect <container_id>
-
-# 2. Check resource usage stats
-docker stats
-
-# 3. View build history and layers
-docker history <image_name>
-
-# 4. Remove all unused objects (Nuclear option)
-docker system prune -a
-    \end{minted}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Capstone Exercise}
-
-\begin{frame}{}
-    \Large \centering Capstone Project
-\end{frame}
-
-\begin{frame}{Final Project: Production Stack}
-    \begin{block}{Objective}
-        Combine all skills from the last 5 sessions.
+\begin{frame}{What is Google Cloud Pub/Sub?}
+    \begin{block}{Definition}
+        A globally distributed, scalable, and durable message storage service.
     \end{block}
 
-    \textbf{Requirements:}
-    \begin{enumerate}
-        \item Build a multi-tier app (Frontend + Backend + DB) using \textbf{Docker Compose}.
-        \item Use a \textbf{Multi-stage Dockerfile} for the backend.
-        \item Push the custom images to \textbf{Docker Hub}.
-        \item Configure a \textbf{Volume} for database persistence.
-        \item (Optional) Route logs to a local \textbf{Fluentd} container.
-    \end{enumerate}
+    \begin{itemize}
+        \item \textbf{Global by default:} You don't need to select a region for your Topics.
+        \item \textbf{Delivery Guarantee:} At-least-once delivery (normally distinct from strict FIFO, though GCP now offers Pub/Sub FIFO ordering keys).
+        \item \textbf{Scalability:} Handles millions of messages per second.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Architecture: Topics and Subscriptions}
+    \begin{minted}{bash}
+# 1. Create a Topic
+gcloud pubsub topics create order-events
+
+# 2. Create Subscriptions
+# Subscription A: For the Email Service
+gcloud pubsub subscriptions create email-sub --topic=order-events
+
+# Subscription B: For the Inventory Service
+gcloud pubsub subscriptions create inventory-sub --topic=order-events
+    \end{minted}
+
+    \begin{alertblock}{Result}
+        When a message is published to `order-events`, BOTH `email-sub` and `inventory-sub` receive a copy.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Coding: Python Publisher}
+    \begin{minted}{python}
+from google.cloud import pubsub_v1
+
+project_id = "my-project"
+topic_id = "order-events"
+
+publisher = pubsub_v1.PublisherClient()
+topic_path = publisher.topic_path(project_id, topic_id)
+
+data = "Order #12345 confirmed"
+# Data must be a bytestring
+data = data.encode("utf-8")
+
+# Publish the message
+future = publisher.publish(topic_path, data)
+print(f"Published message ID: {future.result()}")
+    \end{minted}
 \end{frame}
 
 %------------------------------------------------
 
-\begin{frame}{Course Summary}
-    \begin{itemize}
-        \item \textbf{Session 1:} Fundamentals \& CLI.
-        \item \textbf{Session 2:} Dockerfiles \& Images.
-        \item \textbf{Session 3:} Storage \& Networking.
-        \item \textbf{Session 4:} Docker Compose.
-        \item \textbf{Session 5:} Advanced Ops (Registry, GPU, Logging).
-    \end{itemize}
+\section{Cloud Comparisons}
 
-    \vspace{1em}
-    \begin{center}
-        \Large \textbf{Thank you!}
-    \end{center}
+\begin{frame}{}
+    \Large \centering Section 3: Cloud Comparisons
+\end{frame}
+
+\begin{frame}{Equivalents in Other Clouds}
+    Comparing the terminology across the "Big Three" providers.
+
+    \begin{table}[]
+        \begin{tabular}{@{}llll@{}}
+        \toprule
+        \textbf{Feature} & \textbf{Google Cloud} & \textbf{AWS} & \textbf{Azure} \\ \midrule
+        \textbf{Queue (FIFO)} & Pub/Sub (w/ Ordering) & SQS (Simple Queue Service) & Service Bus Queue \\
+         & & & Storage Queue \\ \midrule
+        \textbf{Pub/Sub} & Pub/Sub & SNS (Simple Notification) & Event Grid \\
+         & & & Event Hubs \\ \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \begin{itemize}
+        \item \textbf{AWS:} Distinct services for Queues (SQS) vs. Topics (SNS).
+        \item \textbf{GCP:} Unified service (Pub/Sub) handles both patterns via subscription configuration.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{enumerate}
+        \item \textbf{Decoupling:} Queues allow services to communicate asynchronously.
+        \item \textbf{Patterns:}
+            \begin{itemize}
+                \item \textit{FIFO:} One-to-one, strict order (e.g., AWS SQS FIFO).
+                \item \textit{Pub/Sub:} One-to-many, event-driven (e.g., GCP Pub/Sub).
+            \end{itemize}
+        \item \textbf{Implementation:} Google Cloud uses Topics (send) and Subscriptions (receive).
+        \item \textbf{Ecosystem:} AWS separates these into SQS/SNS; Azure uses Service Bus and Event Grid.
+    \end{enumerate}
 \end{frame}
 
 \end{document}
