@@ -21,7 +21,7 @@
 % PRESENTATION METADATA
 % ========================================
 \title{Session 3: Variables \& Configuration}
-\subtitle{Making Terraform Reusable and Organized}
+\subtitle{Making Terraform Reusable and Organized (GCP Edition)}
 
 \author{Cloud Beamer}
 
@@ -89,8 +89,8 @@
 
 \begin{frame}{Why Variables?}
     \begin{alertblock}{The Problem}
-        Hardcoding values (e.g., \texttt{instance\_type = "t2.micro"}) makes code rigid.
-        To change the instance type, you have to edit the main code.
+        Hardcoding values (e.g., \texttt{machine\_type = "e2-micro"}) makes code rigid.
+        To change the machine type, you have to edit the main code.
     \end{alertblock}
 
     \begin{block}{The Solution}
@@ -101,16 +101,19 @@
 
 \begin{frame}[fragile]{Variable Syntax}
     \begin{minted}{hcl}
-variable "instance_type" {
-  description = "EC2 instance type"
+variable "machine_type" {
+  description = "GCP machine type"
   type        = string
-  default     = "t2.micro"
+  default     = "e2-micro"
 }
 
-resource "aws_instance" "web" {
+resource "google_compute_instance" "vm_instance" {
+  name         = "terraform-instance"
+  
   # Reference the variable using var.name
-  instance_type = var.instance_type
-  # ...
+  machine_type = var.machine_type
+  
+  # ... (boot_disk, network_interface, etc.)
 }
     \end{minted}
 \end{frame}
@@ -145,9 +148,9 @@ variable "environment" {
     
     \begin{itemize}
         \item \textbf{List:} Ordered sequence of values.
-        \texttt{["us-east-1a", "us-east-1b"]}.
+        \texttt{["europe-west2-a", "europe-west2-b"]}.
         \item \textbf{Map:} Key-value pairs.
-        \texttt{\{ dev = "t2.micro", prod = "t2.large" \}}.
+        \texttt{\{ dev = "e2-micro", prod = "e2-medium" \}}.
         \item \textbf{Object:} Structured data with named attributes of different types.
     \end{itemize}
 \end{frame}
@@ -195,18 +198,20 @@ variable "docker_config" {
 \begin{frame}[fragile]{Defining Outputs}
     \begin{minted}{hcl}
 output "web_server_ip" {
-  description = "Public IP address of the EC2 instance"
-  value       = aws_instance.web.public_ip
+  description = "Public IP address of the Compute Instance"
+  # GCP IPs are nested in the network_interface block
+  value       = google_compute_instance.vm_instance
+                  .network_interface.0.access_config.0.nat_ip
 }
 
-output "vpc_id" {
-  description = "The ID of the VPC"
-  value       = aws_vpc.main.id
+output "network_id" {
+  description = "The ID of the VPC Network"
+  value       = google_compute_network.vpc_network.id
 }
     \end{minted}
     
     \textit{After apply, Terraform will print:}
-    \texttt{web\_server\_ip = "1.2.3.4"}.
+    \texttt{web\_server\_ip = "35.200.1.2"}.
 \end{frame}
 
 %------------------------------------------------
@@ -236,15 +241,15 @@ output "vpc_id" {
         \column{0.5\textwidth}
         \textbf{dev.tfvars}
         \begin{minted}{hcl}
-instance_type = "t2.micro"
-env_name      = "dev"
+machine_type = "e2-micro"
+env_name     = "dev"
         \end{minted}
         
         \column{0.5\textwidth}
         \textbf{prod.tfvars}
         \begin{minted}{hcl}
-instance_type = "m5.large"
-env_name      = "prod"
+machine_type = "e2-medium"
+env_name     = "prod"
         \end{minted}
     \end{columns}
 
@@ -268,15 +273,15 @@ terraform apply -var-file="prod.tfvars"
 
 \begin{frame}{Activity: Refactoring to Best Practices}
     \begin{block}{Goal}
-        Take your hardcoded EC2 configuration from Session 2 and refactor it into a parameterized, multi-file structure.
+        Take your hardcoded GCE configuration from Session 2 and refactor it into a parameterized, multi-file structure.
     \end{block}
 
     \textbf{Steps:}
     \begin{enumerate}
         \item Split your code into \texttt{main.tf}, \texttt{variables.tf}, and \texttt{outputs.tf}.
-        \item Define variables for \texttt{region}, \texttt{instance\_type}, and \texttt{environment}.
+        \item Define variables for \texttt{region}, \texttt{machine\_type}, and \texttt{environment}.
         \item Add validation to ensure \texttt{environment} is valid.
-        \item Create an output for the Instance Public IP.
+        \item Create an output for the Instance Public IP (NAT IP).
         \item Create a \texttt{dev.tfvars} file with your values.
         \item Apply using the variable file.
     \end{enumerate}

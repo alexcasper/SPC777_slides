@@ -2,11 +2,10 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-\usepackage{substr}
 
-% Theme Path Configuration
+\usepackage{substr}
 \makeatletter
-\def\input@path{{theme/}} 
+\def\input@path{{theme/}}  % Path to theme folder
 \makeatother
 
 \usetheme{qmul}
@@ -15,22 +14,21 @@
 \usepackage{minted}
 \usepackage{setspace}
 \usepackage{color}
-\usepackage{pifont}
 
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 4: Advanced Networking}
-\subtitle{Service Mesh \& Deployment Strategies}
+\title{The Well-Architected Framework}
+\subtitle{Performance Efficiency Pillar}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
     School of Physical and Chemical Sciences \\
-    Queen Mary, University of London
+    Queen Mary, University of London 
 }
-\date{\today}
+\date{\today} 
 
 %----------------------------------------------------------------------------------------
 %    PRESENTATION SLIDES
@@ -46,223 +44,357 @@
 \end{frame}
 
 % ========================================
-% OVERVIEW
+% TABLE OF CONTENTS
 % ========================================
 \setbeamertemplate{section in toc}{%
   \leavevmode%
   \inserttocsection\par%
 }
-\setbeamertemplate{subsection in toc}{
-  \leavevmode
-  \inserttocsubsection\par}
 
 \begin{frame}{Overview}
     \tableofcontents
 \end{frame}
 
-%------------------------------------------------
-
+% ========================================
+% LEARNING OBJECTIVES
+% ========================================
 \begin{frame}{Learning Objectives}
-    \begin{block}{Session Objectives}    
+    \begin{block}{Module Objectives}
         \begin{itemize}
-            \item \textbf{C1} - Understand the Kubernetes Networking Model and CNI plugins.
-            \item \textbf{C2} - Explain Service Mesh architecture (Sidecar Pattern).
-            \item \textbf{C3} - Compare Deployment Strategies: Rolling, Blue-Green, Canary.
-        \end{itemize}
-    \end{block}
-    \begin{block}{Practical Skills}    
-        \begin{itemize}
-            \item \textbf{P1} - Install and configure Istio Service Mesh.
-            \item \textbf{P2} - Implement a Canary Deployment with traffic splitting.
-            \item \textbf{P3} - Secure traffic using Network Policies.
+            \item \textbf{PE1} - Define Performance Efficiency in the cloud and its core design principles.
+            \item \textbf{PE2} - Understand the data-driven process for selecting optimal Compute, Storage, Database, and Network resources.
+            \item \textbf{PE3} - Apply monitoring and load testing to continuously optimize architecture.
         \end{itemize}
     \end{block}
 \end{frame}
 
-%------------------------------------------------
+\section{Introduction to Performance Efficiency}
 
-\section{Kubernetes Networking}
-
-\begin{frame}{}
-    \Large \centering Section 1: Kubernetes Networking Model
-\end{frame}
-
-\begin{frame}{The Flat Network Model}
-    Kubernetes imposes specific networking requirements:
-    
-    \begin{enumerate}
-        \item \textbf{Pod-to-Pod:} Every Pod can communicate with every other Pod without NAT.
-        \item \textbf{Node-to-Pod:} All Nodes can communicate with all Pods.
-        \item \textbf{IP Identity:} The IP a Pod sees itself as is the same IP others see it as.
-    \end{enumerate}
-
-    \begin{block}{CNI (Container Network Interface)}
-        Plugins that implement this logic.
-        Common plugins: \textbf{Flannel} (Simple overlay), \textbf{Calico} (BGP + Policies), \textbf{Cilium} (eBPF security).
+\begin{frame}{What is Performance Efficiency?}
+    \begin{block}{Definition}
+        The ability to use computing resources efficiently to meet system requirements, and to maintain that efficiency as demand changes and technologies evolve.
     \end{block}
-\end{frame}
-
-\begin{frame}[fragile]{Network Policies}
-    By default, all traffic is allowed. \textbf{NetworkPolicies} act as an internal firewall.
-
-    \begin{minted}{yaml}
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: db-policy
-spec:
-  podSelector:
-    matchLabels:
-      app: database
-  ingress:
-  - from:
-    - podSelector:
-        matchLabels:
-          app: backend
-      ports:
-        - port: 5432
-    \end{minted}
-    \textit{Only the backend can talk to the database on port 5432.}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Service Mesh (Istio)}
-
-\begin{frame}{}
-    \Large \centering Section 2: Service Mesh (Istio)
-\end{frame}
-
-\begin{frame}{What is a Service Mesh?}
-    
-    As microservices grow, managing communication becomes hard.
-    A \textbf{Service Mesh} adds a dedicated infrastructure layer for observing, securing, and controlling traffic.
     
     \begin{itemize}
-        \item \textbf{Data Plane:} Sidecar proxies (Envoy) injected alongside every container.
-        \item \textbf{Control Plane:} Manages configuration (Istiod).
+        \item \textbf{Selection:} Choosing the right resource types and sizes based on workload requirements.
+        \item \textbf{Review:} Continuously evaluating new AWS services to stay ahead of the curve.
+        \item \textbf{Monitoring:} Using a data-driven approach to detect performance issues and optimize metrics.
+        \item \textbf{Trade-offs:} Understanding how choices (e.g., consistency vs. latency) impact efficiency.
     \end{itemize}
 \end{frame}
 
-\begin{frame}{Key Features of Istio}
+\section{Core Design Principles}
+
+\begin{frame}{Core Design Principles}
     \begin{itemize}
-        \item \textbf{Traffic Management:} Intelligent routing (A/B testing, Canary).
-        \item \textbf{Observability:} Automatic metrics, logs, and traces for all traffic.
-        \item \textbf{Security:} Automatic mutual TLS (mTLS) between services without code changes.
+        \item \textbf{Democratize advanced technologies:} Use managed services (e.g., AI/ML or NoSQL databases) so your team can focus on product development rather than complex infrastructure.
+        \item \textbf{Go global in minutes:} Deploy your workload in multiple AWS Regions worldwide to dramatically reduce latency for your users.
+        \item \textbf{Use serverless architectures:} Eliminate the operational burden of managing servers, paying only for the exact compute time consumed.
+        \item \textbf{Experiment more often:} Use virtual and automatable resources to carry out comparative testing across different configurations.
+        \item \textbf{Mechanical sympathy:} Align your technology approach with your specific goals (e.g., matching the right database engine to data access patterns).
     \end{itemize}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Deployment Strategies}
+\section{Democratize Advanced Technologies}
 
-\begin{frame}{}
-    \Large \centering Section 3: Deployment Strategies
+\begin{frame}{Democratize Advanced Technologies}
+    \begin{block}{Core Principle}
+        Use managed services (e.g., AI/ML or NoSQL databases) so your team can focus on product development rather than complex infrastructure.
+    \end{block}
+    \begin{itemize}
+        \item Abstract away "undifferentiated heavy lifting."
+        \item Empower developers to use advanced tools without specialized operational training.
+        \item Accelerate the pace of innovation within the organization.
+    \end{itemize}
 \end{frame}
 
-\begin{frame}{1. Rolling Updates (Default)}
-    Replaces Pods gradually. Zero downtime, but difficult to roll back instantly if bugs are found later.
-
-    \begin{minted}{yaml}
-spec:
-  strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 2        # Create 2 extra pods
-      maxUnavailable: 1  # Allow 1 pod to be down
-    \end{minted}
-\end{frame}
-
-\begin{frame}{2. Blue-Green Deployment}
+\begin{frame}{The Shift to Managed Services}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{block}{Concept}
-            Run two identical environments:
+        \begin{block}{Traditional Approach}
             \begin{itemize}
-                \item \textbf{Blue:} Current Live Version (v1)
-                \item \textbf{Green:} New Version (v2)
+                \item Hardware provisioning
+                \item Manual OS patching
+                \item Complex cluster management
             \end{itemize}
         \end{block}
         
         \column{0.5\textwidth}
-        \begin{block}{The Switch}
-            Update the \textbf{Service Selector} to point from Blue to Green.
+        \begin{block}{Cloud Approach}
             \begin{itemize}
-                \item \textbf{Pros:} Instant rollback.
-                \item \textbf{Cons:} Requires double the resources.
+                \item Instant API access
+                \item Automated scaling
+                \item Built-in high availability
             \end{itemize}
         \end{block}
     \end{columns}
 \end{frame}
 
-\begin{frame}{3. Canary Deployment}
-    
-    Gradually shift a small percentage of traffic to the new version before a full rollout.
+\begin{frame}[fragile]{Example: Consuming Managed AI}
+    \begin{minted}{bash}
+# Translate text using Amazon Translate API
+aws translate translate-text \
+    --region us-east-1 \
+    --source-language-code "en" \
+    --target-language-code "fr" \
+    --text "Democratizing technology is powerful."
+    \end{minted}
+    \vspace{1em}
+    \begin{alertblock}{Impact}
+        Deep learning models are utilized instantly without managing any GPU infrastructure.
+    \end{alertblock}
+\end{frame}
 
+%------------------------------------------------
+
+\section{Go Global in Minutes}
+
+\begin{frame}{Go Global in Minutes}
+    \begin{block}{Global Reach}
+        Deploy your workload in multiple AWS Regions worldwide to dramatically reduce latency for your users.
+    \end{block}
     \begin{itemize}
-        \item \textbf{Native K8s:} Hard to control precise percentages (based on replica count).
-        \item \textbf{Istio:} Precise traffic splitting (e.g., 95\% to stable, 5\% to canary).
+        \item \textbf{Proximity:} Serve international customers with millisecond latency.
+        \item \textbf{Compliance:} Keep data within specific geographical borders (e.g., GDPR data sovereignty).
+        \item \textbf{Resilience:} Survive regional outages through cross-continent disaster recovery.
     \end{itemize}
 \end{frame}
 
-\begin{frame}[fragile]{Istio Traffic Splitting}
-    \begin{minted}{yaml}
-apiVersion: networking.istio.io/v1beta1
-kind: VirtualService
-metadata:
-  name: myapp
-spec:
-  hosts:
-  - myapp
-  http:
-  - route:
-    - destination:
-        host: myapp
-        subset: v1
-      weight: 90
-    - destination:
-        host: myapp
-        subset: v2
-      weight: 10
+\begin{frame}{Global Architecture Strategies}
+    \begin{itemize}
+        \item \textbf{Multi-Region Deployment:} Active-Active configurations for global high availability.
+        \item \textbf{Edge Computing:} Utilize Content Delivery Networks (CDNs) to cache static assets near the end-user.
+        \item \textbf{Intelligent Routing:} Use DNS policies to route users to the nearest healthy endpoint.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Example: Global Deployment}
+    \begin{minted}{hcl}
+# Deploying identical infrastructure to different regions
+module "app_london" {
+  source = "./modules/web_app"
+  region = "eu-west-2"
+}
+
+module "app_tokyo" {
+  source = "./modules/web_app"
+  region = "ap-northeast-1"
+}
     \end{minted}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Hands-on Exercise}
+\section{Use Serverless Architectures}
 
-\begin{frame}{}
-    \Large \centering Section 4: Hands-on Exercise
+\begin{frame}{Use Serverless Architectures}
+    \begin{block}{Eliminate Operational Burden}
+        Remove the need to manage servers, paying only for the exact compute time consumed.
+    \end{block}
+    \begin{itemize}
+        \item \textbf{Zero Idle Cost:} If your code isn't running, you aren't paying.
+        \item \textbf{Infinite Scaling:} Seamlessly handle spikes from zero to thousands of concurrent requests.
+        \item \textbf{No Patching:} The cloud provider handles OS updates and security patches automatically.
+    \end{itemize}
 \end{frame}
 
-\begin{frame}{Activity: Canary Rollout with Istio}
-    \begin{block}{Goal}
-        Deploy two versions of a web app and use Istio to route 10\% of traffic to the new version.
-    \end{block}
+\begin{frame}{The Serverless Ecosystem}
+    \begin{table}[]
+        \centering
+        \begin{tabular}{@{}ll@{}}
+            \toprule
+            \textbf{Service Category} & \textbf{Serverless Example} \\ \midrule
+            Compute                   & AWS Lambda                  \\
+            Database                  & Amazon DynamoDB             \\
+            Storage                   & Amazon S3                   \\
+            Integration               & Amazon EventBridge          \\ \bottomrule
+        \end{tabular}
+    \end{table}
+    \vspace{1em}
+    \textit{Serverless is an operational mindset, extending far beyond just compute functions.}
+\end{frame}
 
-    \textbf{Steps:}
-    \begin{enumerate}
-        \item Install Istio on the cluster.
-        \item Deploy \texttt{myapp:v1} and \texttt{myapp:v2}.
-        \item Create \textbf{DestinationRules} to define subsets (v1, v2).
-        \item Create a \textbf{VirtualService} to split traffic 90/10.
-        \item Generate traffic and visualize the split in Kiali (Istio Dashboard).
-    \end{enumerate}
+\begin{frame}[fragile]{Example: Serverless Compute}
+    \begin{minted}{python}
+import json
+
+def lambda_handler(event, context):
+    # This function executes on-demand without persistent servers
+    user = event.get('username', 'Guest')
+    
+    return {
+        'statusCode': 200,
+        'body': json.dumps(f"Welcome to the serverless cloud, {user}!")
+    }
+    \end{minted}
 \end{frame}
 
 %------------------------------------------------
 
+\section{Experiment More Often}
+
+\begin{frame}{Experiment More Often}
+    \begin{block}{Virtual and Automatable Resources}
+        Use the cloud's agility to carry out comparative testing across different configurations.
+    \end{block}
+    \begin{itemize}
+        \item \textbf{Low Cost of Failure:} Spin up resources, test an idea, and delete them if it fails—stopping the bill immediately.
+        \item \textbf{A/B Testing:} Deploy multiple versions of an application simultaneously to gauge performance or user behavior.
+        \item \textbf{Innovation Culture:} Encourage teams to test hypotheses rapidly rather than debating them in meetings.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Testing Infrastructure at Scale}
+    \begin{itemize}
+        \item \textbf{Instance Benchmarking:} Compare x86 (Intel/AMD) against ARM (Graviton) processors for your specific workload.
+        \item \textbf{Disposable Environments:} Give every developer an exact, temporary replica of production for feature testing.
+        \item \textbf{Infrastructure as Code:} Ensure experiments are perfectly reproducible and easily automated.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Example: Automating Experiments}
+    \begin{minted}{bash}
+# Script to quickly provision and destroy a test environment
+echo "Provisioning test environment..."
+terraform apply -var="env=experiment_alpha" -auto-approve
+
+echo "Running integration tests..."
+./run_tests.sh
+
+echo "Tearing down experiment..."
+terraform destroy -var="env=experiment_alpha" -auto-approve
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Mechanical Sympathy}
+
+\begin{frame}{Mechanical Sympathy}
+    \begin{block}{Aligning Technology and Goals}
+        Align your technology approach with your specific goals, matching the right database engine to data access patterns.
+    \end{block}
+    \begin{itemize}
+        \item \textbf{Understand the Tool:} Know how a cloud service works under the hood to use it efficiently.
+        \item \textbf{Avoid Anti-patterns:} Don't force relational schemas onto highly unstructured, high-velocity data.
+        \item \textbf{Purpose-Built Databases:} Move away from monolithic, one-size-fits-all database architectures.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Matching Data to the Right Engine}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Data Pattern}
+            \begin{itemize}
+                \item Complex Joins \& ACID
+                \item Sub-millisecond Key-Value
+                \item Highly Connected Data
+                \item Immutable Append-Only
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Sympathetic Engine}
+            \begin{itemize}
+                \item Relational (RDS)
+                \item NoSQL (DynamoDB)
+                \item Graph (Neptune)
+                \item Ledger (QLDB)
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Optimizing Compute and Storage}
+    \begin{itemize}
+        \item \textbf{Compute:} Select instance families that match the workload (e.g., Compute-Optimized for batch processing, Memory-Optimized for caching).
+        \item \textbf{Storage:} Utilize SSDs for active transactional data, and low-cost cold storage (e.g., S3 Glacier) for archival data.
+    \end{itemize}
+    \vspace{1em}
+    \begin{alertblock}{Key Takeaway}
+        True cloud optimization requires understanding the hardware realities abstracted by the cloud provider.
+    \end{alertblock}
+\end{frame}
+
+\section{Architecture & Resource Selection}
+
+\begin{frame}{Best Practice: Resource Selection}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Compute Optimization}
+            \begin{itemize}
+                \item Select the right compute option (EC2, Containers, or Serverless Lambda) based on the workload.
+                \item Use tools like AWS Compute Optimizer to prevent over-provisioning.
+                \item Leverage specialized accelerators (GPUs, FPGAs) for heavy processing.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Data Management}
+            \begin{itemize}
+                \item Use \textbf{Purpose-Built Databases} (DynamoDB for key-value, Aurora for relational).
+                \item Implement \textbf{Caching} (Amazon ElastiCache, CloudFront) to reduce database load.
+                \item Optimize EBS volume types based on IOPS needs.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\section{Monitoring and Automation}
+
+\begin{frame}{Monitoring and Optimization}
+    \begin{alertblock}{Data-Driven Architecture}
+        Performance efficiency is a continuous loop. You must use benchmarking and load testing to drive your architectural decisions, rather than relying on assumptions.
+    \end{alertblock}
+
+    \begin{itemize}
+        \item \textbf{Active Monitoring:} Use synthetic transactions to identify issues before users do.
+        \item \textbf{Passive Monitoring:} Analyze real-user activity metrics and logs using Amazon CloudWatch.
+        \item \textbf{Proactive Remediation:} Use automation to adjust capacities dynamically (e.g., Auto Scaling policies triggered by CPU utilization).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Operations as Code: Auto Scaling}
+    \begin{minted}{bash}
+# Example: Creating an Auto Scaling group via AWS CLI 
+# to dynamically manage performance based on demand
+
+aws autoscaling create-auto-scaling-group \
+    --auto-scaling-group-name WebServerFleet \
+    --launch-template LaunchTemplateName=OptimizedWebTemplate \
+    --min-size 2 \
+    --max-size 10 \
+    --vpc-zone-identifier "subnet-12345678,subnet-87654321"
+    \end{minted}
+\end{frame}
+
+\section{Scenario: Practical Application}
+
+\begin{frame}{Scenario: The High-Latency Global API}
+    \begin{block}{The Problem}
+        A mobile application serving users across Europe and Asia experiences critical 3-second delays. The backend architecture consists of a single monolithic EC2 server and a relational database hosted exclusively in the \textit{us-east-1} (N. Virginia) Region. The server frequently hits 100\% CPU utilization during Asian peak hours.
+    \end{block}
+
+    \textbf{Student Task:}
+    Apply Performance Efficiency principles to resolve these issues.
+    \begin{itemize}
+        \item \textbf{Hint:} Which principle addresses the 3-second delay across continents? (\textit{Go global in minutes})
+        \item \textbf{Hint:} How can the architecture mitigate the 100\% CPU bottleneck automatically? (\textit{Implement Auto Scaling and Load Balancing})
+        \item \textbf{Hint:} What data pattern could relieve strain on the database for frequently requested static content? (\textit{Implement caching})
+    \end{itemize}
+\end{frame}
+
+\section{Conclusion}
+
 \begin{frame}{Summary}
     \begin{itemize}
-        \item \textbf{CNI Plugins} enable the flat Pod network.
-        \item \textbf{Network Policies} secure internal traffic (allow-listing).
-        \item \textbf{Service Mesh} (Istio) moves traffic logic out of the app into sidecars.
-        \item \textbf{Blue-Green:} Safe, instant rollback, resource heavy.
-        \item \textbf{Canary:} Low risk, complex setup, great for production.
+        \item Performance Efficiency is about making informed, data-driven decisions regarding your infrastructure.
+        \item Leverage the cloud's vast global footprint and managed services to democratize complex technology.
+        \item Continuously monitor KPIs, log metrics, and load test to uncover bottlenecks before they impact your users.
+        \item Let automation handle the scaling and remediation, freeing your engineers to focus on business value.
     \end{itemize}
-    
-    \vspace{1em}
-    \textbf{Next Session:} Observability, RBAC, and Production Best Practices.
 \end{frame}
 
 \end{document}

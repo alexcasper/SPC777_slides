@@ -20,10 +20,10 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 6: CI/CD \& Best Practices}
+\title{Session 6: CI/CD \& Terraform}
 \subtitle{Environments, Testing, and Automation}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -102,6 +102,21 @@
     \end{itemize}
 \end{frame}
 
+\begin{frame}{Infrastructure Environments: Dev to Prod}
+    Modern workflows use separate environments to isolate changes and prevent accidents in production.
+
+    \begin{itemize}
+        \item \textbf{Development (Dev)}: Individual or team "sandbox" for active coding. Rapid changes, least restrictive permissions, and often uses smaller machine types (e.g., \texttt{e2-micro}).
+        \item \textbf{Test / QA}: Automated testing environment where CI/CD runs \texttt{tftest} and \texttt{terratest}. Identical configuration to Staging but temporary.
+        \item \textbf{Staging / Pre-prod}: A 1:1 replica of Production[cite: 23]. Used for final manual approval, load testing, and verifying \texttt{terraform plan} results.
+        \item \textbf{Production (Prod)}: The live environment for users. High availability, strict RBAC, and manual approval gates are mandatory.
+    \end{itemize}
+
+    \begin{alertblock}{The "Golden Rule"}
+        Never promote code to Production if it has not successfully passed through Staging first.
+    \end{alertblock}
+\end{frame}
+
 \begin{frame}[fragile]{Workspace Logic Example}
     \begin{minted}{hcl}
 resource "aws_instance" "web" {
@@ -136,33 +151,68 @@ resource "aws_instance" "web" {
     \Large \centering Section 2: Testing \& Validation
 \end{frame}
 
-\begin{frame}{Static Analysis}
-    Before deploying, validate code quality without creating resources.
+\begin{frame}[fragile]{Static Analysis: Linting and Security}
+    Before running a plan, use static analysis tools to enforce best practices and security policies.
 
     \begin{itemize}
         \item \textbf{terraform fmt:} Automatically fixes spacing and indentation.
         \item \textbf{terraform validate:} Checks for syntax errors and valid argument references.
-        \item \textbf{tflint:} A linter that checks for cloud-specific issues (e.g., invalid instance types).
-        \item \textbf{tfsec / checkov:} Scans code for security risks (e.g., open security groups, unencrypted buckets).
+        \item \textbf{TFLint}: Detects cloud-provider specific errors (e.g., invalid GCP machine types).
+        \item \textbf{TFSec / Checkov}: Scans for security misconfigurations[cite: 16, 38].
     \end{itemize}
+
+    \begin{minted}{bash}
+# Example: Using Checkov to scan for GCP security issues
+checkov -d . --framework terraform
+
+# Example: TFLint for Google-specific validation
+tflint --init
+tflint --filter=google
+    \end{minted}
+
+    \begin{alertblock}{Why use this?}
+        It catches errors like unencrypted storage buckets or open SSH ports without spending time or money on a cloud deployment.
+    \end{alertblock}
 \end{frame}
 
-\begin{frame}[fragile]{Terraform Test (Native)}
-    Terraform 1.6+ includes a native testing framework.
+\begin{frame}[fragile]{Integration Testing: Terratest}
+    Terratest is a Go library that provides patterns for testing real infrastructure deployments.
 
-    \begin{minted}{hcl}
-# tests/website.tftest.hcl
-run "verify_instance_type" {
-  command = plan
-
-  assert {
-    condition     = aws_instance.web.instance_type == "t2.micro"
-    error_message = "Instance type must be t2.micro"
-  }
+    \begin{minted}{go}
+// Gopher-style testing for a GCP Bucket
+func TestGcpBucket(t *testing.T) {
+    opts := &terraform.Options{
+        TerraformDir: "../examples/gcp-storage",
+    }
+    // Deploy, test, and always cleanup
+    defer terraform.Destroy(t, opts)
+    terraform.InitAndApply(t, opts)
+    // Verify the bucket exists in GCP
+    bucketName := terraform.Output(t, opts, "bucket_name")
+    gcp.AssertStorageBucketExists(t, "my-project-id", bucketName)
 }
     \end{minted}
 \end{frame}
 
+\begin{frame}[fragile]{Terraform Test (Native)}
+    Terraform 1.6+ includes a native testing framework for GCP resources. [cite: 40, 41]
+
+    \begin{minted}{hcl}
+# tests/compute_instance.tftest.hcl
+run "verify_machine_type" {
+  command = plan
+
+  assert {
+    condition     = google_compute_instance.default.machine_type == "e2-medium"
+    error_message = "Machine type must be e2-medium for this environment"
+  }
+}
+    \end{minted}
+
+    \begin{block}{Key Difference}
+        The test now targets the \texttt{google\_compute\_instance} resource and validates the \texttt{machine\_type} attribute. [cite: 37, 40]
+    \end{block}
+\end{frame}
 %------------------------------------------------
 
 \section{CI/CD Integration}
@@ -191,18 +241,56 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: hashicorp/setup-terraform@v2
-      
       - name: Init
         run: terraform init
-        
       - name: Plan
         run: terraform plan -out=tfplan
-        
       - name: Apply
         if: github.ref == 'refs/heads/main'
         run: terraform apply -auto-approve tfplan
     \end{minted}
    
+\end{frame}
+
+\begin{frame}[fragile]{CD: Manual Approval Workflow}
+    In continuous deployment, you should never \texttt{apply} without a human review of the \texttt{plan} output.
+
+    \begin{itemize}
+        \item \textbf{Stage 1}: Run \texttt{terraform plan} on all Pull Requests.
+        \item \textbf{Stage 2}: Post the plan as a comment for peer review.
+        \item \textbf{Stage 3}: Only run \texttt{apply} after a merge to the \texttt{main} branch.
+    \end{itemize}
+
+    \begin{minted}{yaml}
+# Example logic for environment-based approvals
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - run: terraform plan -out=tfplan
+  apply:
+    needs: plan
+    environment: production  # Enables manual gate in GitHub Settings
+    if: github.event_name == 'push'
+    run: terraform apply tfplan
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Policy as Code: Open Policy Agent (OPA)}
+    Continuous Delivery is full automation, possible with proactive scanning, e.g. using Policy as Code to automatically block non-compliant infrastructure (e.g., banning expensive VM types).
+    \begin{minted}{rego}
+# deny.rego (Example OPA policy for GCP)
+deny[msg] {
+  resource := input.resource_changes[_]
+  resource.type == "google_compute_instance"
+  # Block machines larger than e2-standard-2
+  not startswith(resource.change.after.machine_type, "e2-")
+  msg := sprintf("Machine type %v is not allowed!", [resource.change.after
+  .machine_type])}
+    \end{minted}
+    \begin{block}{The "Shift-Left" Approach}
+        By integrating OPA into your CI/CD pipeline, you can fail the build if a developer tries to provision unapproved resources.
+    \end{block}
 \end{frame}
 
 %------------------------------------------------
@@ -215,7 +303,7 @@ jobs:
 
 \begin{frame}{Hardening Terraform}
     \begin{itemize}
-        \item \textbf{Credential Management:} NEVER commit AWS keys. Use OIDC or environment variables in CI.
+        \item \textbf{Credential Management:} NEVER commit GCP API keys. Use OIDC or environment variables in CI.
         \item \textbf{State Security:} Encrypt state buckets and block public access. State contains secrets!.
         \item \textbf{Least Privilege:} The CI runner should only have IAM permissions for the resources it manages.
         \item \textbf{.gitignore:} Ensure \texttt{.tfvars}, \texttt{.terraform/}, and \texttt{*.tfstate} are ignored.
@@ -227,7 +315,7 @@ jobs:
 \section{Capstone Project}
 
 \begin{frame}{}
-    \Large \centering Section 5: Capstone Project
+    \Large \centering Possible Capstone Project
 \end{frame}
 
 \begin{frame}{Activity: The Final Infrastructure}
@@ -237,8 +325,8 @@ jobs:
 
     \textbf{Requirements:}
     \begin{enumerate}
-        \item Create a reusable \textbf{Module} for a web app (EC2 + SG).
-        \item Configure \textbf{Remote State} (S3 + DynamoDB).
+        \item Create a reusable \textbf{Module} for a web app (Instance + SG).
+        \item Configure \textbf{Remote State} 
         \item Create \textbf{Dev} and \textbf{Prod} workspaces.
         \item Write a \textbf{GitHub Actions} workflow to plan and apply on push.
         \item Deploy the stack and verify the pipeline succeeds.

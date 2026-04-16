@@ -1,0 +1,360 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+\usepackage{substr}
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Week 5: Hybrid \& GPU Programming}
+\subtitle{MPI+OpenMP and Introduction to CUDA}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+\begin{block}{Module Learning Objectives}    
+\begin{itemize}
+\item \textbf{C1} - Understand hierarchical parallelism (Hybrid MPI+OpenMP).
+\item \textbf{C2} - Grasp the difference between CPU (Latency) and GPU (Throughput) architectures.
+\item \textbf{C3} - Understand the CUDA execution model (Host vs. Device).
+\end{itemize}
+\end{block}
+\begin{block}{Practical Skills}    
+\begin{itemize}
+\item \textbf{P1} - Write hybrid applications mixing MPI processes and OpenMP threads.
+\item \textbf{P2} - Write and launch CUDA kernels.
+\item \textbf{P3} - Manage GPU memory allocation and data transfer.
+\end{itemize}
+\end{block}
+\end{frame}
+------------------------
+
+\section{Introduction to GPUs}
+
+\begin{frame}{CPU vs. GPU Architecture}
+    
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{CPU (Latency Oriented)}
+            \begin{itemize}
+                \item Few, powerful cores.
+                \item Large caches.
+                \item Complex control logic (Branch prediction).
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{GPU (Throughput Oriented)}
+            \begin{itemize}
+                \item Thousands of simple cores.
+                \item High memory bandwidth.
+                \item Designed for massive parallelism (SIMT).
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+%------------------------------------------------
+
+\section{CUDA Programming Model}
+
+\begin{frame}{Host and Device}
+    CUDA programs have two parts:
+    \begin{enumerate}
+        \item \textbf{Host (CPU):} Manages memory, launches kernels.
+        \item \textbf{Device (GPU):} Executes parallel kernels.
+    \end{enumerate}
+
+    \begin{alertblock}{The Kernel}
+        A function labeled with \texttt{\_\_global\_\_} that runs on the GPU. It is called by the Host but executed by thousands of threads on the Device. 
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Thread Hierarchy}
+    
+    To manage thousands of threads, CUDA organizes them into:
+    
+    \begin{itemize}
+        \item \textbf{Grid:} The entire collection of threads for a kernel launch.
+        \item \textbf{Block:} A group of threads that can share memory and synchronize.
+        \item \textbf{Thread:} The individual execution unit.
+    \end{itemize}
+
+    \vspace{0.5em}
+    \textbf{Indexing:} Threads identify themselves using built-in variables:
+    \[ GlobalID = blockIdx.x \times blockDim.x + threadIdx.x \]
+\end{frame}
+
+\begin{frame}[fragile]{Memory Management}
+    Host and Device have separate memories. You must move data explicitly.
+
+    \begin{minted}{c}
+// Allocate memory on GPU
+cudaMalloc(&d_array, size);
+
+// Copy from CPU to GPU
+cudaMemcpy(d_array, h_array, size, cudaMemcpyHostToDevice);
+
+// ... Launch Kernel ...
+
+// Copy results back
+cudaMemcpy(h_result, d_result, size, cudaMemcpyDeviceToHost);
+
+// Free memory
+cudaFree(d_array);
+    \end{minted}
+    \textit{Data transfer over PCIe is slow! Keep data on the GPU as long as possible.} 
+\end{frame}
+
+\begin{frame}[fragile]{A Simple Kernel}
+    \begin{minted}{c}
+__global__ void vectorAdd(float *A, float *B, float *C, int N) {
+    // Calculate global index
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+
+    if (i < N) {
+        C[i] = A[i] + B[i];
+    }
+}
+
+int main() {
+    // Launch with 256 threads per block
+    int threadsPerBlock = 256;
+    int blocksPerGrid = (N + 255) / 256;
+    
+    vectorAdd<<<blocksPerGrid, threadsPerBlock>>>(d_A, d_B, d_C, N);
+    
+    cudaDeviceSynchronize(); // Wait for GPU to finish
+}
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{Lab: GPU Vector Addition}
+    \begin{block}{Goal}
+        Write a CUDA program to add two large vectors.
+    \end{block}
+    
+    \begin{enumerate}
+        \item \textbf{Setup:} Request a GPU node via SLURM (`srun --partition=gpu --gres=gpu:1 ...`).
+        \item \textbf{Memory:} Allocate memory on Host and Device.
+        \item \textbf{Transfer:} Copy input vectors to the GPU.
+        \item \textbf{Kernel:} Implement `vectorAdd` using `blockIdx` and `threadIdx`.
+        \item \textbf{Launch:} Call the kernel and `cudaDeviceSynchronize()`.
+        \item \textbf{Verify:} Copy results back and check correctness.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{GPU:} Massive throughput, requires explicit data management.
+        \item \textbf{Kernels:} Functions running in parallel on the device.
+        \item \textbf{Memory:} `cudaMalloc` and `cudaMemcpy` are your primary tools.
+        \item \textbf{Hierarchy:} Grid $\rightarrow$ Block $\rightarrow$ Thread.
+    \end{itemize}
+    
+    \vspace{1em}
+    
+\end{frame}
+
+\section{AMD ROCm and HIP}
+
+\begin{frame}{Beyond NVIDIA: AMD ROCm}
+    While CUDA is proprietary to NVIDIA, **ROCm (Radeon Open Compute)** is AMD's open software platform for GPU computing.
+    
+    \begin{block}{What is HIP?}
+        **HIP (Heterogeneous-compute Interface for Portability)** is a C++ runtime API and kernel language.
+        \begin{itemize}
+            \item **Portable:** Single source code can compile for both AMD (via ROCm) and NVIDIA (via CUDA) hardware[cite: 22, 23].
+            \item **Syntax:** Intentionally similar to CUDA to make porting easy[cite: 14, 23].
+            \item **Performance:** Runs natively on AMD hardware (MI250, MI300).
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{CUDA vs. HIP Terminology}
+    Moving from CUDA to HIP is largely a vocabulary swap[cite: 17, 23, 14].
+
+    \begin{table}[]
+    \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Concept} & \textbf{CUDA} & \textbf{HIP} \\ \midrule
+    Memory Alloc & \texttt{cudaMalloc} & \texttt{hipMalloc} \\
+    Memory Copy & \texttt{cudaMemcpy} & \texttt{hipMemcpy} \\
+    Kernel Launch & \texttt{kernel<<<...>>>} & \texttt{hipLaunchKernelGGL} \\
+    Synchronization & \texttt{cudaDeviceSynchronize} & \texttt{hipDeviceSynchronize} \\
+    Hardware Unit & Streaming Multiprocessor (SM) & Compute Unit (CU) \\
+    Thread Group & Warp (32 threads) & Wavefront (64 threads) \\ \bottomrule
+    \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}[fragile]{Porting Code: Hipify}
+    AMD provides tools to automatically convert CUDA code to HIP[cite: 23, 21].
+
+    \begin{block}{hipify-perl}
+        A script that performs regex replacement on source files.
+        \begin{minted}{bash}
+# Convert a file in-place
+hipify-perl --inplace source.cu
+
+# Print statistics on what was changed
+hipify-perl --print-stats source.cu
+        \end{minted}
+    \end{block}
+
+    \begin{alertblock}{Manual Review}
+        Always review the output! You may need to handle architecture-specific optimizations (like Warp size 32 vs Wavefront size 64) manually.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Production Workflows}
+
+\begin{frame}{The HPC Pipeline}
+    Real research isn't just one script. It is a workflow.
+    
+
+[Image of scientific workflow diagram data preprocessing simulation analysis]
+
+
+    \begin{enumerate}
+        \item \textbf{Preprocessing:} Cleaning data, generating input meshes (Job Arrays).
+        \item \textbf{Simulation:} Heavy compute (MPI/GPU) spanning multiple nodes.
+        \item \textbf{Analysis:} Aggregating results (High memory).
+        \item \textbf{Visualization:} Rendering images/video (GPU).
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]{Automating Workflows}
+    Use a "Master Script" to submit dependent jobs automatically.
+
+    \begin{minted}{bash}
+#!/bin/bash
+
+# 1. Submit Preprocessing (Capture Job ID)
+J_PREP=$(sbatch --parsable 01_preprocess.sh)
+
+# 2. Submit Simulation (Wait for Prep)
+J_SIM=$(sbatch --parsable --dependency=afterok:$J_PREP 02_sim_gpu.sh)
+
+# 3. Submit Analysis (Wait for Sim)
+sbatch --dependency=afterok:$J_SIM 03_analyze.sh
+
+echo "Workflow submitted! Pipeline ID: $J_PREP -> $J_SIM"
+    \end{minted}
+\end{frame}
+
+\begin{frame}{Reproducibility Best Practices}
+    \begin{block}{How to ensure your science is reproducible?}
+        \begin{itemize}
+            \item \textbf{Version Control:} Keep all SLURM scripts and source code in Git.
+            \item \textbf{Environment:} Load specific module versions (e.g., `module load cuda/11.8` not `cuda/latest`).
+            \item \textbf{Containers:} Use Singularity/Apptainer for complex software stacks (Refer to Docker course!).
+            \item \textbf{Provenance:} Save logs including the specific Commit Hash used for the run.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Performance Profiling}
+    Don't guess where your code is slow. Measure it.
+
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{NVIDIA (CUDA)}
+            \begin{minted}{bash}
+# Nsight Systems
+nsys profile ./my_app
+
+# NVProf (Legacy)
+nvprof ./my_app
+            \end{minted}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{AMD (ROCm)}
+            \begin{minted}{bash}
+# ROC Profiler
+rocprof --stats ./my_app
+            \end{minted}
+        \end{block}
+    \end{columns}
+    \vspace{1em}
+    \textit{Goal: Look for low GPU utilization or excessive memory transfers.}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Capstone Project}
+
+\begin{frame}{Final Capstone Project}
+    \begin{block}{The Objective}
+        Integrate all course concepts into a single "Production Run".
+    \end{block}
+
+    \begin{enumerate}
+        \item \textbf{Develop:} Write a GPU-accelerated application (Matrix Mul, N-Body, or Image Proc).
+        \item \textbf{Port:} Ensure it compiles for both NVIDIA (CUDA) and AMD (HIP) if possible.
+        \item \textbf{Scale:} Wrap it in a SLURM Job Array to process a dataset.
+        \item \textbf{Automate:} Write a submission script to manage dependencies.
+        \item \textbf{Report:} Profile the code and produce a scaling plot (Time vs. N\_GPUs).
+    \end{enumerate}
+\end{frame}
+
+\end{document}

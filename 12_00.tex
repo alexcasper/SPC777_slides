@@ -2,11 +2,10 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-\usepackage{substr}
 
-% Theme Path Configuration
+\usepackage{substr}
 \makeatletter
-\def\input@path{{theme/}} 
+\def\input@path{{theme/}}  % Path to theme folder
 \makeatother
 
 \usetheme{qmul}
@@ -15,22 +14,21 @@
 \usepackage{minted}
 \usepackage{setspace}
 \usepackage{color}
-\usepackage{pifont}
 
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 5: Observability \& Security}
-\subtitle{Monitoring, RBAC, and Production Patterns}
+\title{The Well-Architected Framework}
+\subtitle{Cost Optimization \& Sustainability Pillars}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
     School of Physical and Chemical Sciences \\
-    Queen Mary, University of London
+    Queen Mary, University of London 
 }
-\date{\today}
+\date{\today} 
 
 %----------------------------------------------------------------------------------------
 %    PRESENTATION SLIDES
@@ -46,7 +44,7 @@
 \end{frame}
 
 % ========================================
-% OVERVIEW
+% TABLE OF CONTENTS
 % ========================================
 \setbeamertemplate{section in toc}{%
   \leavevmode%
@@ -54,223 +52,405 @@
 }
 \setbeamertemplate{subsection in toc}{
   \leavevmode
-  \inserttocsubsection\par}
+  \inserttocsubsection\par
+}
 
 \begin{frame}{Overview}
     \tableofcontents
 \end{frame}
 
-%------------------------------------------------
-
+% ========================================
+% LEARNING OBJECTIVES
+% ========================================
 \begin{frame}{Learning Objectives}
-    \begin{block}{Session Objectives}    
+    \begin{block}{Module Objectives}
         \begin{itemize}
-            \item \textbf{C1} - Understand the Pillars of Observability (Metrics, Logs, Traces).
-            \item \textbf{C2} - Configure RBAC (Roles, Bindings, Service Accounts).
-            \item \textbf{C3} - Apply Production Best Practices (Probes, Quotas, Security).
-        \end{itemize}
-    \end{block}
-    \begin{block}{Practical Skills}    
-        \begin{itemize}
-            \item \textbf{P1} - Deploy Prometheus and Grafana for cluster monitoring.
-            \item \textbf{P2} - Create custom RBAC roles to restrict user access.
-            \item \textbf{P3} - Implement Liveness and Readiness probes.
+            \item \textbf{CS1} - Understand the shift from Capital Expenditure (CapEx) to Operational Expenditure (OpEx) in cloud computing.
+            \item \textbf{CS2} - Identify pricing models and cost-management tools to prevent ``cloud shock''.
+            \item \textbf{CS3} - Define the Shared Responsibility Model for Environmental Sustainability.
+            \item \textbf{CS4} - Apply architectural patterns that minimize both financial waste and carbon footprint.
         \end{itemize}
     \end{block}
 \end{frame}
 
-%------------------------------------------------
+% ========================================
+% PART I: COST OPTIMIZATION
+% ========================================
+\section{Part I: Cost Optimization}
 
-\section{Observability}
-
-\begin{frame}{}
-    \Large \centering Section 1: Observability (Prometheus \& Grafana)
-\end{frame}
-
-\begin{frame}{The Pillars of Observability}
+\begin{frame}{What is Cost Optimization?}
+    \begin{block}{Definition}
+        The ability to run systems to deliver business and research value at the lowest price point.
+    \end{block}
+    
     \begin{itemize}
-        \item \textbf{Metrics:} Numerical data over time (e.g., CPU usage is 80\%). Best for trending and alerting.
-        \item \textbf{Logs:} Text records of events (e.g., "Error: DB connection failed"). Best for debugging specific errors.
-        \item \textbf{Traces:} The path of a request through microservices. Best for latency analysis.
+        \item \textbf{Consumption Model:} Pay only for the computing resources you consume, and increase/decrease usage depending on research requirements.
+        \item \textbf{Measure Overall Efficiency:} Measure the business output of the workload and the costs associated with delivering it.
+        \item \textbf{Stop Spending on Undifferentiated Heavy Lifting:} AWS does the racking, stacking, and powering of servers. Use managed services so you can focus on your research.
     \end{itemize}
 \end{frame}
 
-\begin{frame}{Prometheus Architecture}
+\begin{frame}{Understanding Pricing Models}
+    \begin{columns}
+        \column{0.33\textwidth}
+        \begin{block}{On-Demand}
+            \begin{itemize}
+                \item Pay by the second.
+                \item Most flexible, no long-term commitment.
+                \item Most expensive option.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.33\textwidth}
+        \begin{block}{Reserved / Savings}
+            \begin{itemize}
+                \item Commit to 1 or 3 years.
+                \item Up to 72\% discount.
+                \item Ideal for steady-state databases or primary nodes.
+            \end{itemize}
+        \end{block}
+
+        \column{0.33\textwidth}
+        \begin{block}{Spot Instances}
+            \begin{itemize}
+                \item Bid on unused AWS capacity.
+                \item Up to 90\% discount.
+                \item \textbf{Ideal for HPC:} SLURM batch jobs, fault-tolerant scientific modelling.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Cloud Financial Management (FinOps)}
+    \begin{itemize}
+        \item \textbf{Visibility:} Use \textit{AWS Cost Explorer} to visualize, understand, and manage your AWS costs and usage over time.
+        \item \textbf{Accountability:} Implement strict \textit{Resource Tagging} (e.g., tagging EC2 instances with ``Research Project'', ``Grant Number'', or ``Principal Investigator'').
+        \item \textbf{Control:} Configure \textit{AWS Budgets} and Billing Alarms to send email alerts before you overspend.
+        \item \textbf{Right-Sizing:} Use \textit{AWS Compute Optimizer} to match instance types to actual utilization metrics, avoiding the ``lift-and-shift'' over-provisioning trap.
+    \end{itemize}
+\end{frame}
+
+% ========================================
+% DEEP DIVE: FINOPS
+% ========================================
+\section{Deep Dive: Cloud Financial Management (FinOps)}
+
+\begin{frame}{What is FinOps?}
+    \begin{block}{Definition}
+        FinOps (Cloud Financial Operations) is a cultural practice and operating model that brings financial accountability to the variable spend model of the cloud.
+    \end{block}
     
-    \begin{block}{Pull Model}
-        Prometheus \textbf{scrapes} (pulls) metrics from targets at regular intervals (e.g., every 15s).
+    Instead of IT making isolated purchasing decisions, FinOps brings together finance, IT, and researchers to manage cloud spend collaboratively across three phases:
+    \begin{itemize}
+        \item \textbf{Inform:} Giving teams visibility into their costs and allocating spend to specific research grants.
+        \item \textbf{Optimize:} Identifying waste, right-sizing resources, and utilizing discount pricing.
+        \item \textbf{Operate:} Automating cost control processes and establishing financial guardrails.
+    \end{itemize}
+\end{frame}
+
+% --- PHASE 1: VISIBILITY ---
+\begin{frame}{Phase 1: Visibility and Analytics}
+    \begin{itemize}
+        \item \textbf{AWS Cost Explorer:} The primary dashboard for visualizing spend over time. Allows researchers to filter and group costs by service, region, or custom tags.
+        \item \textbf{Cost and Usage Reports (CUR):} The most comprehensive set of cost and usage data available. It delivers granular, hourly billing data to Amazon S3, which can be analyzed using Amazon Athena for complex queries.
+        \item \textbf{AWS Cost Anomaly Detection:} Uses machine learning to continuously monitor cost and usage, alerting you via Slack or email to unexpected spikes (e.g., a runaway script spinning up too many instances overnight).
+    \end{itemize}
+\end{frame}
+
+% --- PHASE 1: ACCOUNTABILITY & TAGGING ---
+\begin{frame}{Phase 1: Accountability via Resource Tagging}
+    \begin{alertblock}{The Rule of Tagging}
+        If a resource isn't tagged, it cannot be billed to the correct grant. Untagged resources are effectively "shadow IT" and are often the first to be terminated during audits.
+    \end{alertblock}
+    
+    \textbf{Recommended Tagging Taxonomy for Academia:}
+    \begin{itemize}
+        \item \textbf{Cost Center / Grant ID:} e.g., \texttt{Grant=EPSRC-12345}
+        \item \textbf{Principal Investigator (PI):} e.g., \texttt{PI=Dr.Smith}
+        \item \textbf{Project Phase:} e.g., \texttt{Phase=DataCollection} vs. \texttt{Phase=ModelTraining}
+    \end{itemize}
+    
+    \textit{Pro-Tip:} Use AWS Tag Policies or Service Control Policies (SCPs) to \textbf{enforce} mandatory tags. If a student tries to launch a server without a Grant ID, the launch is automatically denied.
+\end{frame}
+
+% --- PHASE 2: OPTIMIZE ---
+\begin{frame}{Phase 2: Optimization and Right-Sizing}
+    \begin{block}{The "Lift-and-Shift" Trap}
+        Moving an on-premise server to the cloud with the exact same CPU and RAM specifications often results in massive over-provisioning and wasted budget.
     \end{block}
 
     \begin{itemize}
-        \item \textbf{Exporters:} Little binaries that expose metrics (e.g., \texttt{node-exporter} for hardware stats).
-        \item \textbf{Alertmanager:} Handles alerts sent by Prometheus (grouping, routing to Slack/Email).
+        \item \textbf{AWS Compute Optimizer:} Uses machine learning to analyze up to 14 days of historical utilization metrics and recommends optimal EC2 instance types.
+        \item \textbf{Eliminating Zombie Infrastructure:} Regularly audit your accounts for resources that incur charges but do no work:
+        \begin{itemize}
+            \item \textit{Unattached EBS Volumes:} Storage disks left behind after an EC2 instance is terminated.
+            \item \textit{Obsolete Snapshots:} Decades-old backups of data that are no longer required.
+            \item \textit{Idle Load Balancers:} Balancers with no backend instances attached.
+        \end{itemize}
     \end{itemize}
 \end{frame}
 
-\begin{frame}[fragile]{Visualizing with Grafana}
-    Grafana queries Prometheus and displays beautiful dashboards.
-
-    \begin{minted}{json}
-// Example Panel Query (PromQL)
-{
-  "expr": "sum(rate(container_cpu_usage_seconds_total[5m])) by (pod)",
-  "legendFormat": "{{pod}}",
-  "title": "CPU Usage per Pod"
-}
-    \end{minted}
-
-    \textit{Common Stack: Kube-Prometheus-Stack (Helm Chart).}
-\end{frame}
-
-%------------------------------------------------
-
-\section{RBAC (Role-Based Access Control)}
-
-\begin{frame}{}
-    \Large \centering Section 2: RBAC (Role-Based Access Control)
-\end{frame}
-
-\begin{frame}{RBAC Core Concepts}
-    Who can do what?
-    
+% --- PHASE 3: CONTROL ---
+\begin{frame}{Phase 3: Control and Guardrails}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{block}{Subject}
-            A User, Group, or \textbf{Service Account} (application identity).
+        \begin{block}{AWS Budgets}
+            \begin{itemize}
+                \item Set custom budgets that alert you when costs exceed (or are \textit{forecasted} to exceed) your allocated amount.
+                \item \textbf{Budget Actions:} Can trigger automated responses, such as modifying IAM policies to prevent launching new resources until the budget resets.
+            \end{itemize}
         \end{block}
         
         \column{0.5\textwidth}
-        \begin{block}{Role}
-            A set of permissions (verbs) on resources.
-            \textit{"Can GET Pods", "Can DELETE Secrets"}.
+        \begin{block}{Preventative Controls (SCPs)}
+            \begin{itemize}
+                \item Restrict the types of instances users can launch (e.g., blocking expensive \texttt{p4d} GPU instances for undergraduate accounts).
+                \item Limit deployments to specific geographic regions to comply with data residency laws and prevent accidental global sprawl.
+            \end{itemize}
         \end{block}
     \end{columns}
-
-    \vspace{1em}
-    \textbf{Binding:} Connecting a \textit{Subject} to a \textit{Role}.
 \end{frame}
 
-\begin{frame}[fragile]{Role vs. ClusterRole}
-    \begin{minted}{yaml}
-# Role: Namespaced (e.g., only in 'dev')
-kind: Role
-metadata: { namespace: dev, name: pod-reader }
-rules:
-- apiGroups: [""]
-  resources: ["pods"]
-  verbs: ["get", "list"]
+% ========================================
+% PART II: SUSTAINABILITY
+% ========================================
+\section{Part II: Sustainability}
 
-# ClusterRole: Global (entire cluster)
-kind: ClusterRole
-metadata: { name: node-reader }
-rules:
-- apiGroups: [""]
-  resources: ["nodes"]
-  verbs: ["get", "list"]
-    \end{minted}
-    \textit{Use ClusterRoles sparingly!}.
-\end{frame}
-
-%------------------------------------------------
-
-\section{Security Best Practices}
-
-\begin{frame}{}
-    \Large \centering Section 3: Security Best Practices
-\end{frame}
-
-\begin{frame}{Pod Security Standards}
-    \begin{block}{Running as Root}
-        Avoid running containers as root. Use \texttt{securityContext} to enforce non-root users.
+\begin{frame}{What is the Sustainability Pillar?}
+    \begin{block}{Definition}
+        Understanding and minimizing the environmental impacts of running cloud workloads. An efficient architecture naturally saves both money and carbon emissions.
     \end{block}
 
+    \begin{alertblock}{The Shared Responsibility Model}
+        \begin{itemize}
+            \item \textbf{AWS is responsible for sustainability OF the cloud:} Data center cooling, water usage, and provisioning renewable energy to the grid.
+            \item \textbf{You are responsible for sustainability IN the cloud:} Writing efficient code, managing data lifecycles, and right-sizing hardware.
+        \end{itemize}
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Architectural Best Practices for Sustainability}
     \begin{itemize}
-        \item \textbf{Least Privilege:} Give Service Accounts only the RBAC permissions they strictly need.
-        \item \textbf{Read-Only Filesystem:} Mount root filesystem as read-only to prevent attackers from installing tools.
-        \item \textbf{Image Scanning:} Scan images for CVEs before deployment.
+        \item \textbf{Hardware Selection:} Switch to energy-efficient silicon. For example, AWS Graviton (ARM-based) processors offer better performance per watt than traditional x86 architecture.
+        \item \textbf{Software Design:} Move to event-driven serverless architectures (like AWS Lambda) that scale to zero when not in use. Idle servers consume power but deliver no value.
+        \item \textbf{Data Patterns:} Implement Lifecycle policies to move cold data to deep storage instead of keeping spinning disks active. Compress data (e.g., Parquet vs. CSV) to minimize storage footprints.
     \end{itemize}
 \end{frame}
 
-%------------------------------------------------
-
-\section{Production Operational Patterns}
-
-\begin{frame}{}
-    \Large \centering Section 4: Operational Patterns
-\end{frame}
-
-\begin{frame}[fragile]{Health Checks (Probes)}
-    K8s needs to know if your app is alive and ready to serve traffic.
-
-    \begin{minted}{yaml}
-spec:
-  containers:
-  - name: webapp
-    # Kills and restarts the pod if this fails
-    livenessProbe:
-      httpGet: { path: /healthz, port: 8080 }
-      initialDelaySeconds: 30
-      
-    # Removes pod from Load Balancer if this fails
-    readinessProbe:
-      httpGet: { path: /ready, port: 8080 }
-      initialDelaySeconds: 5
+\begin{frame}[fragile]{Operations as Code: Data Lifecycle}
+    \begin{minted}{json}
+{
+  "Rules": [
+    {
+      "ID": "Move IoT Sensor Data to Deep Archive",
+      "Prefix": "sensor-data/",
+      "Status": "Enabled",
+      "Transitions": [
+        {
+          "Days": 90,
+          "StorageClass": "GLACIER_DEEP_ARCHIVE"
+        }
+      ]
+    }
+  ]
+}
     \end{minted}
+    \textit{Applying an S3 Lifecycle policy automatically moves unaccessed data to energy-efficient, low-cost cold storage after 90 days.}
 \end{frame}
 
-\begin{frame}[fragile]{Resource Quotas}
-    Prevent one team from hogging the entire cluster.
+% ========================================
+% PART I: ESG
+% ========================================
+\section{Part I: ESG in Technology}
 
-    \begin{minted}{yaml}
-apiVersion: v1
-kind: ResourceQuota
-metadata:
-  name: team-quota
-  namespace: team-a
-spec:
-  hard:
-    pods: "10"
-    requests.cpu: "4"
-    requests.memory: "8Gi"
-    \end{minted}
+\begin{frame}{What is ESG in Cloud Architecture?}
+    \begin{block}{Definition}
+        ESG (Environmental, Social, and Governance) is a framework used to assess an organization's business practices and performance on various ethical and sustainability issues.
+    \end{block}
+    
+    In cloud computing, building a technically sound architecture is no longer enough; it must also be socially responsible and legally compliant.
+    \begin{itemize}
+        \item \textbf{Environmental:} Carbon footprint, energy efficiency, and electronic waste (e-waste) management.
+        \item \textbf{Social:} Digital accessibility, data privacy, algorithmic fairness, and equitable access to compute resources.
+        \item \textbf{Governance:} Compliance (GDPR/HIPAA), data residency, auditability, and ethical guardrails.
+    \end{itemize}
 \end{frame}
 
-%------------------------------------------------
-
-\section{Capstone Exercise}
-
-\begin{frame}{}
-    \Large \centering Section 5: Capstone Project
+\begin{frame}{The "S" and "G" in Practice}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Social Responsibility}
+            \begin{itemize}
+                \item \textbf{Algorithmic Bias:} Ensuring AI/ML models trained in the cloud do not perpetuate historical biases.
+                \item \textbf{Accessibility:} Delivering web applications that comply with WCAG (Web Content Accessibility Guidelines).
+                \item \textbf{Data Privacy:} Implementing architecture that protects user identity (e.g., anonymizing data pipelines).
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Corporate Governance}
+            \begin{itemize}
+                \item \textbf{Data Residency:} Using specific AWS Regions (e.g., \textit{eu-west-2} London) to ensure sovereign data does not leave national borders.
+                \item \textbf{Audit Trails:} Using services like AWS CloudTrail to log every API call for legal compliance.
+                \item \textbf{FinOps Accountability:} Ensuring research budgets are governed and tracked accurately.
+            \end{itemize}
+        \end{block}
+    \end{columns}
 \end{frame}
 
-\begin{frame}{Activity: The Production Stack}
-    \begin{block}{Goal}
-        Deploy a "Production-Ready" application integrating all course concepts.
+% ========================================
+% PART II: OBSERVABILITY
+% ========================================
+\section{Part II: Observability}
+
+\begin{frame}{Monitoring vs. Observability}
+    \begin{alertblock}{The Paradigm Shift}
+        \textbf{Monitoring} tells you that a system is broken. \\
+        \textbf{Observability} lets you ask \textit{why} it is broken.
+    \end{alertblock}
+
+    \begin{itemize}
+        \item \textbf{Monitoring} relies on predefined dashboards (e.g., "Alert me if CPU > 90\%"). It works well for predictable, monolithic systems.
+        \item \textbf{Observability} is the ability to infer the internal state of a system based entirely on its external outputs. It is mandatory for complex, modern distributed systems (microservices, serverless) where failures are unpredictable.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{The Three Pillars of Observability}
+    To achieve true observability, your architecture must instrument and collect three types of telemetry data:
+    
+    \vspace{0.5cm}
+    \begin{columns}
+        \column{0.33\textwidth}
+        \textbf{1. Metrics}
+        \begin{itemize}
+            \item Numerical representations of data measured over intervals.
+            \item e.g., Memory usage, error rates, request duration.
+            \item \textit{Tool: Amazon CloudWatch, Prometheus}
+        \end{itemize}
+        
+        \column{0.33\textwidth}
+        \textbf{2. Logs}
+        \begin{itemize}
+            \item Immutable, timestamped records of discrete events.
+            \item e.g., "User X failed to authenticate at 10:04 AM".
+            \item \textit{Tool: CloudWatch Logs, ELK Stack}
+        \end{itemize}
+
+        \column{0.33\textwidth}
+        \textbf{3. Traces}
+        \begin{itemize}
+            \item Tracks the progression of a single user request as it flows through multiple microservices.
+            \item \textit{Tool: AWS X-Ray, OpenTelemetry}
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Architecture as Code: Structured Logging}
+    \begin{block}{Why Structured Logs?}
+        Traditional text logs are hard for machines to read. Observability requires \textbf{Structured Logging} (usually JSON) so centralized tools can query, filter, and alert on specific key-value pairs automatically.
     \end{block}
 
-    \textbf{Checklist:}
-    \begin{enumerate}
-        \item Deploy a multi-tier app (Frontend/Backend/DB).
-        \item Configure \textbf{Persistent Storage} for the DB.
-        \item Set up \textbf{HPA} for the Frontend.
-        \item Apply \textbf{Network Policies} to isolate the DB.
-        \item Configure \textbf{Liveness/Readiness Probes}.
-        \item Deploy \textbf{Prometheus/Grafana} and view metrics.
-    \end{enumerate}
+    \begin{minted}{json}
+{
+  "timestamp": "2026-04-09T18:42:00Z",
+  "level": "ERROR",
+  "service": "PaymentGateway",
+  "trace_id": "1-5e6fed-88abcd12",
+  "user_id": "QMUL_Student_99",
+  "message": "Database connection timeout",
+  "latency_ms": 5042
+}
+    \end{minted}
 \end{frame}
 
-%------------------------------------------------
+% ========================================
+% SCENARIOS
+% ========================================
+\section{Interactive Scenarios}
 
-\begin{frame}{Course Summary}
+\begin{frame}{Scenario 1: The Forgotten Research Cluster}
+    \begin{block}{The Problem}
+        A PhD student spins up 10 massive GPU instances (\texttt{p4d.24xlarge}) on Friday for a machine learning training run. The run finishes successfully on Saturday morning, but the student forgets to terminate the instances until Monday, costing the department £2,000 in idle weekend compute time and wasting electricity.
+    \end{block}
+
+    \textbf{Student Task:}
+    How could this have been prevented automatically?
     \begin{itemize}
-        \item \textbf{Fundamentals:} Pods, Deployments, Services.
-        \item \textbf{State management:} StatefulSets, PVs, PVCs.
-        \item \textbf{Scalability:} HPA, Cluster Autoscaler.
-        \item \textbf{Advanced Networking:} Ingress, Service Mesh.
-        \item \textbf{Ops:} Observability, Security, RBAC.
+        \item \textbf{Hint:} What tool tracks spending thresholds? (\textit{AWS Budgets / Billing Alarms}).
+        \item \textbf{Hint:} How could they execute this without persistent servers? (\textit{Use Spot Instances with strict time limits, or Auto-scaling groups that scale down to zero when the SLURM queue is empty}).
     \end{itemize}
-    
-    
+\end{frame}
+
+\begin{frame}{Scenario 2: The Heavy Data Hoarder}
+    \begin{block}{The Problem}
+        A physics lab collects 5TB of IoT sensor data daily from an experiment. They process the data once immediately after collection, but then leave it sitting in standard Amazon S3 storage indefinitely. Their AWS bill and carbon footprint are growing exponentially every single month.
+    \end{block}
+
+    \textbf{Student Task:}
+    Redesign this workflow for environmental and financial efficiency.
+    \begin{itemize}
+        \item \textbf{Hint:} What tool automatically moves data based on access patterns? (\textit{S3 Intelligent-Tiering or S3 Lifecycle Policies}).
+        \item \textbf{Hint:} How can they reduce the sheer volume of data? (\textit{Compressing data into columnar formats like Parquet instead of raw CSV}).
+    \end{itemize}
+\end{frame}
+
+% ========================================
+% CONCLUSION
+% ========================================
+\section{Conclusion}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item The ``Greenest'' and ``Cheapest'' server is the one you never deploy.
+        \item Cost and Sustainability are deeply linked: optimizing for one almost always improves the other.
+        \item Utilize purchasing strategies (like Spot Instances) for batch research workloads.
+        \item Automation and serverless architectures naturally align with both pillars.
+        \item Tagging and monitoring are essential—\textbf{you cannot optimize what you cannot measure}.
+    \end{itemize}
+\end{frame}
+
+\section{Interactive Scenarios}
+
+\begin{frame}{Scenario 1: The "Black Box" Algorithm (ESG Focus)}
+    \begin{block}{The Problem}
+        A university hospital deploys a machine learning model to triage patient wait times. After six months, an audit reveals that the model consistently deprioritizes patients from specific postcodes. Furthermore, the model's training servers run 24/7 in a region powered primarily by fossil fuels. 
+    \end{block}
+
+    \textbf{Student Task:}
+    Apply ESG principles to remediate this architecture.
+    \begin{itemize}
+        \item \textbf{Hint (Social):} How can we enforce algorithmic transparency and fairness?
+        \item \textbf{Hint (Governance):} What audit trails should be in place for the training data?
+        \item \textbf{Hint (Environmental):} How can FinOps and right-sizing reduce the carbon footprint of the 24/7 training servers?
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Scenario 2: The "Ghost Bug" (Observability Focus)}
+    \begin{block}{The Problem}
+        A serverless application consists of an API Gateway, 5 different Lambda functions, and a DynamoDB database. Users are reporting that 1 in 50 purchases fails silently. Traditional monitoring shows that CPU and memory for all resources are perfectly healthy.
+    \end{block}
+
+    \textbf{Student Task:}
+    Use the Three Pillars of Observability to isolate the bug.
+    \begin{itemize}
+        \item \textbf{Hint:} Why are basic \textit{Metrics} failing to catch this issue?
+        \item \textbf{Hint:} How would a \textit{Trace} (like AWS X-Ray) map the exact journey of the 1 failed request across the 5 Lambda functions?
+        \item \textbf{Hint:} What data needs to be injected into the \textit{Structured Logs} to tie the user's report to the backend failure?
+    \end{itemize}
+\end{frame}
+
+% ========================================
+% CONCLUSION
+% ========================================
+\section{Conclusion}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{ESG} is no longer optional; architecture must be designed with data privacy, algorithmic fairness, compliance, and environmental impact in mind from day one.
+        \item Modern cloud systems are too complex for traditional dashboard monitoring.
+        \item \textbf{Observability} requires instrumenting your code to emit high-quality \textit{Metrics, Logs, and Traces}.
+        \item Without structured data and distributed tracing, finding a bug in a microservices architecture is like finding a needle in a haystack.
+    \end{itemize}
 \end{frame}
 
 \end{document}

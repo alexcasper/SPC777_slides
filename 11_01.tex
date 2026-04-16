@@ -2,10 +2,11 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-
 \usepackage{substr}
+
+% Theme Path Configuration
 \makeatletter
-\def\input@path{{theme/}} % Path to theme folder
+\def\input@path{{theme/}} 
 \makeatother
 
 \usetheme{qmul}
@@ -19,8 +20,8 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Week 4: Distributed-Memory Parallelism}
-\subtitle{Message Passing Interface (MPI)}
+\title{Session 4: Advanced Networking}
+\subtitle{Service Mesh \& Deployment Strategies}
 
 \author{Cloud Beamer}
 
@@ -45,7 +46,7 @@
 \end{frame}
 
 % ========================================
-% TABLE OF CONTENTS
+% OVERVIEW
 % ========================================
 \setbeamertemplate{section in toc}{%
   \leavevmode%
@@ -60,331 +61,208 @@
 \end{frame}
 
 %------------------------------------------------
-% MAIN CONTENT SECTIONS
-%------------------------------------------------
 
 \begin{frame}{Learning Objectives}
-\begin{block}{Module Learning Objectives}    
-\begin{itemize}
-\item \textbf{C1} - Understand distributed-memory architecture and the SPMD model.
-\item \textbf{C2} - Differentiate between Point-to-Point and Collective communication.
-\item \textbf{C3} - Understand blocking vs. non-blocking communication patterns.
-\end{itemize}
-\end{block}
-\begin{block}{Practical Skills}    
-\begin{itemize}
-\item \textbf{P1} - Write parallel programs using MPI in C/C++.
-\item \textbf{P2} - Implement Broadcast, Scatter, Gather, and Reduce operations.
-\item \textbf{P3} - Launch multi-node jobs using \texttt{mpirun} and \texttt{srun}.
-\end{itemize}
-\end{block}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Distributed-Memory Architecture}
-
-\begin{frame}{Distributed vs. Shared Memory}
-    
-
-[Image of Distributed Memory Architecture vs Shared Memory Architecture]
-
-    \begin{columns}
-        \column{0.5\textwidth}
-        \begin{block}{Shared Memory (OpenMP)}
-            \begin{itemize}
-                \item Single Node.
-                \item All threads see the same variables.
-                \item Communication via memory read/write.
-            \end{itemize}
-        \end{block}
-        
-        \column{0.5\textwidth}
-        \begin{block}{Distributed Memory (MPI)}
-            \begin{itemize}
-                \item Multiple Nodes (Cluster).
-                \item Each process has \textbf{private} memory.
-                \item Communication via \textbf{Network} (Messages).
-            \end{itemize}
-        \end{block}
-    \end{columns}
-\end{frame}
-
-\begin{frame}{The SPMD Model}
-    \begin{block}{Single Program, Multiple Data}
+    \begin{block}{Session Objectives}    
         \begin{itemize}
-            \item The \textbf{same executable} runs on all processors.
-            \item Each process has a unique ID called a \textbf{Rank}.
-            \item Processes decide what to do based on their Rank (e.g., "If I am Rank 0, read the file; if I am Rank 1, wait for data").
+            \item \textbf{C1} - Understand the Kubernetes Networking Model and CNI plugins.
+            \item \textbf{C2} - Explain Service Mesh architecture (Sidecar Pattern).
+            \item \textbf{C3} - Compare Deployment Strategies: Rolling, Blue-Green, Canary.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Install and configure Istio Service Mesh.
+            \item \textbf{P2} - Implement a Canary Deployment with traffic splitting.
+            \item \textbf{P3} - Secure traffic using Network Policies.
         \end{itemize}
     \end{block}
 \end{frame}
 
 %------------------------------------------------
 
-\section{MPI Basics}
+\section{Kubernetes Networking}
 
-\begin{frame}[fragile]{MPI Hello World}
-    \begin{minted}{c}
-#include <mpi.h>
-#include <stdio.h>
-
-int main(int argc, char** argv) {
-    // Initialize the MPI environment
-    MPI_Init(&argc, &argv);
-
-    int rank, size;
-    // Get total number of processes
-    MPI_Comm_size(MPI_COMM_WORLD, &size);
-    // Get my unique ID
-    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-
-    printf("Hello from process %d of %d\n", rank, size);
-
-    // Finalize the environment
-    MPI_Finalize();
-    return 0;
-}
-    \end{minted}
+\begin{frame}{}
+    \Large \centering Section 1: Kubernetes Networking Model
 \end{frame}
 
-\begin{frame}[fragile]{Compilation and Execution}
-    \begin{block}{Compile}
-        Use wrapper compilers that link MPI libraries automatically.
-        \begin{minted}{bash}
-mpicc hello_mpi.c -o hello_mpi      # C
-mpicxx hello_mpi.cpp -o hello_mpi   # C++
-mpif90 hello_mpi.f90 -o hello_mpi   # Fortran
-        \end{minted}
-    \end{block}
+\begin{frame}{The Flat Network Model}
+    Kubernetes imposes specific networking requirements:
+    
+    \begin{enumerate}
+        \item \textbf{Pod-to-Pod:} Every Pod can communicate with every other Pod without NAT.
+        \item \textbf{Node-to-Pod:} All Nodes can communicate with all Pods.
+        \item \textbf{IP Identity:} The IP a Pod sees itself as is the same IP others see it as.
+    \end{enumerate}
 
-    \begin{block}{Run}
-        \begin{minted}{bash}
-# Local testing (4 processes)
-mpirun -np 4 ./hello_mpi
-
-# Cluster (SLURM)
-srun ./hello_mpi
-        \end{minted}
+    \begin{block}{CNI (Container Network Interface)}
+        Plugins that implement this logic.
+        Common plugins: \textbf{Flannel} (Simple overlay), \textbf{Calico} (BGP + Policies), \textbf{Cilium} (eBPF security).
     \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Network Policies}
+    By default, all traffic is allowed. \textbf{NetworkPolicies} act as an internal firewall.
+
+    \begin{minted}{yaml}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: database
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: backend
+      ports:
+        - port: 5432
+    \end{minted}
+    \textit{Only the backend can talk to the database on port 5432.}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Point-to-Point Communication}
+\section{Service Mesh (Istio)}
 
-\begin{frame}{Sending and Receiving}
-    Data is moved explicitly between two specific processes.
+\begin{frame}{}
+    \Large \centering Section 2: Service Mesh (Istio)
+\end{frame}
+
+\begin{frame}{What is a Service Mesh?}
+    
+    As microservices grow, managing communication becomes hard.
+    A \textbf{Service Mesh} adds a dedicated infrastructure layer for observing, securing, and controlling traffic.
     
     \begin{itemize}
-        \item \textbf{Sender:} Specifies data buffer, type, and destination rank.
-        \item \textbf{Receiver:} Specifies buffer size, type, and source rank.
+        \item \textbf{Data Plane:} Sidecar proxies (Envoy) injected alongside every container.
+        \item \textbf{Control Plane:} Manages configuration (Istiod).
     \end{itemize}
-
-    \begin{alertblock}{Matching}
-        Every \texttt{MPI\_Send} must be matched by a corresponding \texttt{MPI\_Recv}. Mismatches lead to \textbf{Deadlocks} (program hangs forever).
-    \end{alertblock}
 \end{frame}
 
-\begin{frame}[fragile]{Blocking Send/Recv Example}
-    \begin{minted}{c}
-if (rank == 0) {
-    int data = 100;
-    // Send to Rank 1, Tag 0
-    MPI_Send(&data, 1, MPI_INT, 1, 0, MPI_COMM_WORLD);
-} 
-else if (rank == 1) {
-    int received;
-    // Receive from Rank 0, Tag 0
-    MPI_Recv(&received, 1, MPI_INT, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
-    printf("Rank 1 received: %d\n", received);
-}
-    \end{minted}
-    \textit{Note: \texttt{MPI\_Send} waits until the buffer is safe to reuse.}
-\end{frame}
-
-\begin{frame}{Non-Blocking Communication}
-    \begin{block}{Overlapping Computation and Communication}
-        Blocking calls make the CPU wait for the network. Non-blocking calls (\texttt{MPI\_Isend}, \texttt{MPI\_Irecv}) return immediately.
-    \end{block}
-
-    \begin{enumerate}
-        \item \textbf{Post} the operation (\texttt{MPI\_Isend}).
-        \item \textbf{Compute} something else (hide latency).
-        \item \textbf{Wait} for completion (\texttt{MPI\_Wait}).
-    \end{enumerate}
+\begin{frame}{Key Features of Istio}
+    \begin{itemize}
+        \item \textbf{Traffic Management:} Intelligent routing (A/B testing, Canary).
+        \item \textbf{Observability:} Automatic metrics, logs, and traces for all traffic.
+        \item \textbf{Security:} Automatic mutual TLS (mTLS) between services without code changes.
+    \end{itemize}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Collective Communication}
+\section{Deployment Strategies}
 
-\begin{frame}{Collective Operations}
-    Operations involving \textbf{all} processes in a communicator.
-    
-    
+\begin{frame}{}
+    \Large \centering Section 3: Deployment Strategies
+\end{frame}
+
+\begin{frame}{1. Rolling Updates (Default)}
+    Replaces Pods gradually. Zero downtime, but difficult to roll back instantly if bugs are found later.
+
+    \begin{minted}{yaml}
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 2        # Create 2 extra pods
+      maxUnavailable: 1  # Allow 1 pod to be down
+    \end{minted}
+\end{frame}
+
+\begin{frame}{2. Blue-Green Deployment}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{itemize}
-            \item \textbf{Broadcast (Bcast):} One sends to all.
-            \item \textbf{Scatter:} Root splits array, sends chunks to all.
-            \item \textbf{Gather:} Root collects chunks from all.
-            \item \textbf{Reduce:} Combine values (Sum, Max) from all to Root.
-        \end{itemize}
+        \begin{block}{Concept}
+            Run two identical environments:
+            \begin{itemize}
+                \item \textbf{Blue:} Current Live Version (v1)
+                \item \textbf{Green:} New Version (v2)
+            \end{itemize}
+        \end{block}
         
         \column{0.5\textwidth}
-        \begin{block}{Efficiency}
-            Collectives are highly optimized (tree-based algorithms) compared to writing loops of Send/Recv.
+        \begin{block}{The Switch}
+            Update the \textbf{Service Selector} to point from Blue to Green.
+            \begin{itemize}
+                \item \textbf{Pros:} Instant rollback.
+                \item \textbf{Cons:} Requires double the resources.
+            \end{itemize}
         \end{block}
     \end{columns}
 \end{frame}
 
-\begin{frame}[fragile]{Broadcast Example}
-    \begin{minted}{c}
-int data;
-if (rank == 0) {
-    data = 42; // Only Root sets the value
-}
-
-// All processes call Bcast. 
-// Root sends, others receive.
-MPI_Bcast(&data, 1, MPI_INT, 0, MPI_COMM_WORLD);
-
-printf("Rank %d has data: %d\n", rank, data);
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Reduce Example}
-    Calculate the global sum of local values.
-
-    \begin{minted}{c}
-int local_val = rank + 1;
-int global_sum = 0;
-
-// Reduce all local_vals into global_sum using Summation
-MPI_Reduce(&local_val, &global_sum, 1, MPI_INT, MPI_SUM, 0, MPI_COMM_WORLD);
-
-if (rank == 0) {
-    printf("Total Sum: %d\n", global_sum);
-}
-    \end{minted}
-    \textit{Ops: MPI\_SUM, MPI\_PROD, MPI\_MAX, MPI\_MIN...}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Domain Decomposition}
-
-\begin{frame}{Splitting the Work}
-    How do we use multiple nodes effectively?
+\begin{frame}{3. Canary Deployment}
     
-    \begin{block}{Data Parallelism}
-        Divide the data structure (array, matrix, grid) into chunks. Assign each chunk to a rank.
-    \end{block}
+    Gradually shift a small percentage of traffic to the new version before a full rollout.
 
-    \begin{example}
-        Array of length 1000, 4 Ranks.
-        \begin{itemize}
-            \item Rank 0: Indices 0-249
-            \item Rank 1: Indices 250-499
-            \item Rank 2: Indices 500-749
-            \item Rank 3: Indices 750-999
-        \end{itemize}
-    \end{example}
+    \begin{itemize}
+        \item \textbf{Native K8s:} Hard to control precise percentages (based on replica count).
+        \item \textbf{Istio:} Precise traffic splitting (e.g., 95\% to stable, 5\% to canary).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Istio Traffic Splitting}
+    \begin{minted}{yaml}
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: myapp
+spec:
+  hosts:
+  - myapp
+  http:
+  - route:
+    - destination:
+        host: myapp
+        subset: v1
+      weight: 90
+    - destination:
+        host: myapp
+        subset: v2
+      weight: 10
+    \end{minted}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Hands-on Lab}
+\section{Hands-on Exercise}
 
-\begin{frame}{Lab: Monte Carlo Pi Estimation}
+\begin{frame}{}
+    \Large \centering Section 4: Hands-on Exercise
+\end{frame}
+
+\begin{frame}{Activity: Canary Rollout with Istio}
     \begin{block}{Goal}
-        Estimate $\pi$ using random sampling across multiple nodes.
+        Deploy two versions of a web app and use Istio to route 10\% of traffic to the new version.
     \end{block}
-    
+
+    \textbf{Steps:}
     \begin{enumerate}
-        \item Each Rank generates $N$ random points inside a square.
-        \item Count how many fall inside the inscribed circle ($x^2 + y^2 \leq 1$).
-        \item Use \texttt{MPI\_Reduce} to sum the counts from all Ranks.
-        \item Root calculates $\pi = 4 \times \frac{\text{Total Inside}}{\text{Total Points}}$.
-        \item Run on 1, 2, 4 nodes and observe scaling.
+        \item Install Istio on the cluster.
+        \item Deploy \texttt{myapp:v1} and \texttt{myapp:v2}.
+        \item Create \textbf{DestinationRules} to define subsets (v1, v2).
+        \item Create a \textbf{VirtualService} to split traffic 90/10.
+        \item Generate traffic and visualize the split in Kiali (Istio Dashboard).
     \end{enumerate}
 \end{frame}
 
-
 %------------------------------------------------
-
-\section{Hybrid Programming (MPI + OpenMP)}
-
-\begin{frame}{Why Hybrid?}
-    Modern clusters are hierarchical:
-    \begin{itemize}
-        \item \textbf{Inter-node:} Distributed memory (Nodes connected via InfiniBand).
-        \item \textbf{Intra-node:} Shared memory (Many cores sharing RAM).
-    \end{itemize}
-
-    \begin{block}{The Strategy}
-        Use \textbf{MPI} to communicate between nodes. \\
-        Use \textbf{OpenMP} to utilize cores within a node.
-    \end{block}
-
-    \textbf{Benefits:} Reduces MPI communication overhead and memory duplication (ghost cells).
-\end{frame}
-
-\begin{frame}[fragile]{Hybrid Code Structure}
-    \begin{minted}{c}
-#include <mpi.h>
-#include <omp.h>
-
-int main(int argc, char *argv[]) {
-    int provided;
-    // Initialize with Thread Support
-    MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
-
-    int rank; 
-    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-
-    // MPI Communication happens here (Master thread only)
-
-    #pragma omp parallel
-    {
-        // Compute intensive work on threads
-        compute_local_chunk(rank, omp_get_thread_num());
-    }
-
-    MPI_Finalize();
-}
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Running Hybrid Jobs}
-    You must balance processes (MPI) vs. threads (OpenMP).
-
-    \begin{block}{SLURM Script}
-        \begin{minted}{bash}
-#SBATCH --nodes=2
-#SBATCH --ntasks-per-node=1    # 1 MPI Process per node
-#SBATCH --cpus-per-task=16     # 16 OpenMP Threads per process
-
-export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
-srun ./hybrid_app
-        \end{minted}
-    \end{block}
-\end{frame}
-
-%------------------------
 
 \begin{frame}{Summary}
     \begin{itemize}
-        \item \textbf{MPI:} Standard for distributed memory (clusters).
-        \item \textbf{Ranks:} Unique IDs determine process behavior.
-        \item \textbf{P2P:} \texttt{Send}/\texttt{Recv} for specific communication.
-        \item \textbf{Collectives:} \texttt{Bcast}, \texttt{Reduce}, \texttt{Scatter}, \texttt{Gather} for group operations.
-        \item \textbf{Decomposition:} Split data structures to parallelize work.
+        \item \textbf{CNI Plugins} enable the flat Pod network.
+        \item \textbf{Network Policies} secure internal traffic (allow-listing).
+        \item \textbf{Service Mesh} (Istio) moves traffic logic out of the app into sidecars.
+        \item \textbf{Blue-Green:} Safe, instant rollback, resource heavy.
+        \item \textbf{Canary:} Low risk, complex setup, great for production.
     \end{itemize}
     
     \vspace{1em}
-    \textbf{Next Session:}  GPU Intro.
+    \textbf{Next Session:} Observability, RBAC, and Production Best Practices.
 \end{frame}
 
 \end{document}

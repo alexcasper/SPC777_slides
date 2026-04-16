@@ -1,0 +1,519 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+\usepackage{substr}
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Week 2: Advanced SLURM Features}
+\subtitle{Job Arrays, Dependencies, and Optimisation}
+
+\author{Alex Cline}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+\begin{block}{Module Learning Objectives}    
+\begin{itemize}
+\item \textbf{C1} - Understand high-throughput computing using Job Arrays.
+\item \textbf{C2} - Design complex workflows using Job Dependencies.
+\item \textbf{C3} - Understand fair-share scheduling and backfill mechanics.
+\end{itemize}
+\end{block}
+\begin{block}{Practical Skills}    
+\begin{itemize}
+\item \textbf{P1} - Implement job arrays for parameter sweeps.
+\item \textbf{P2} - Construct multi-stage pipelines (preprocess $\rightarrow$ analyze $\rightarrow$ report).
+\item \textbf{P3} - Analyze job efficiency using \texttt{seff} and \texttt{sacct}.
+\end{itemize}
+\end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Job Arrays}
+
+\begin{frame}{High-Throughput Computing}
+    \begin{block}{The Problem}
+        You need to run the same simulation 100 times with different input parameters.
+        Submitting 100 individual scripts is tedious and strains the scheduler.
+    \end{block}
+    
+    \begin{block}{The Solution: Job Arrays}
+        Submit one script that spawns multiple "tasks".
+        \begin{itemize}
+            \item Reduced scheduler overhead.
+            \item Easier to manage (single Job ID for the array).
+            \item Automatic output file organisation.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Array Syntax}
+    
+    \begin{minted}[fontsize=\small]{bash}
+#!/bin/bash
+#SBATCH --job-name=array_job
+#SBATCH --array=1-100                # Create 100 tasks
+#SBATCH --output=output_%A_%a.txt    # %A=JobArrayID, %a=TaskID
+
+# Use $SLURM_ARRAY_TASK_ID to differentiate tasks
+echo "Processing task $SLURM_ARRAY_TASK_ID"
+
+# Example: Process different input files
+INPUT="data_${SLURM_ARRAY_TASK_ID}.txt"
+./process_data $INPUT
+    \end{minted}
+
+    \begin{itemize}
+        \item \texttt{\%A}: Master Job ID.
+        \item \texttt{\%a}: Array Task ID (1, 2, ..., 100).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Advanced Array Options}
+    \begin{block}{Throttling}
+        Limit the number of simultaneous tasks to avoid hogging resources.
+    \end{block}
+    
+    \begin{minted}{bash}
+# Run tasks 1-1000, but only 50 at a time
+#SBATCH --array=1-1000%50
+    \end{minted}
+
+    \begin{block}{Steps and Specific Indices}
+        \begin{itemize}
+            \item \texttt{--array=1-100:5}: Steps of 5 (1, 6, 11...).
+            \item \texttt{--array=1,5,100}: Specific indices only.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Job Dependencies}
+
+\begin{frame}{Creating Workflows}
+    Scientific pipelines often require steps to run in a specific order.
+    
+
+    \begin{itemize}
+        \item \textbf{Pre-process:} Prepare data (Must finish successfully).
+        \item \textbf{Analysis:} Run simulation (Depends on pre-process).
+        \item \textbf{Post-process:} Generate graphs (Depends on analysis).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Dependency Syntax}
+    Use the \texttt{--dependency} flag during submission.
+
+    \begin{minted}{bash}
+# 1. Submit first job
+JOB1=$(sbatch --parsable preprocess.sh)
+
+# 2. Submit dependent job
+# Only runs if JOB1 completes successfully (exit code 0)
+sbatch --dependency=afterok:$JOB1 analyze.sh
+    \end{minted}
+
+    \begin{block}{Dependency Types}
+        \begin{itemize}
+            \item \texttt{afterok}: Run if previous job succeeded.
+            \item \texttt{afterany}: Run regardless of success/fail (e.g., cleanup).
+            \item \texttt{singleton}: Only one job of this name runs at a time.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Resource Optimization}
+
+\begin{frame}{Scheduling Mechanics}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Fair Share}
+            Priority is adjusted based on usage. Groups with recent heavy usage get lower priority to allow others a chance.
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Backfill Scheduling}
+            The scheduler fits small/short jobs into "gaps" reserved for large pending jobs.
+        \end{block}
+    \end{columns}
+
+    \vspace{1em}
+    \begin{alertblock}{Optimization Tip}
+        Accurate walltime limits allow your job to be "backfilled" sooner. If you request 24h for a 1h job, you miss backfill opportunities.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Estimating Resources}
+    How do you know what to request?
+    
+    \begin{enumerate}
+        \item \textbf{Pilot Run:} Run a small test case with generous limits.
+        \item \textbf{Measure:} Use monitoring tools to see actual usage.
+        \item \textbf{Scale:} Extrapolate for larger datasets (add 20\% buffer).
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Monitoring and Efficiency}
+
+\begin{frame}[fragile]{Real-time Monitoring}
+    While the job is running, you can inspect the compute node.
+
+    \begin{minted}{bash}
+# 1. Find which node your job is on
+squeue -u $USER
+
+# 2. SSH into the node
+ssh node042
+
+# 3. Check usage
+top -u $USER       # CPU/Memory
+nvidia-smi         # GPU usage
+    \end{minted}
+    
+\end{frame}
+
+\begin{frame}[fragile]{Post-Job Analysis: \texttt{seff}}
+    After a job finishes, check how efficient it was.
+
+    \begin{minted}{bash}
+seff <job_id>
+    \end{minted}
+    
+    \begin{exampleblock}{Example Output}
+        Job ID: 12345 \\
+        State: COMPLETED (exit code 0) \\
+        CPU Utilized: 00:05:00 \\
+        \textbf{CPU Efficiency: 95.00\% of 1 core} \\
+        Memory Utilized: 2.15 GB \\
+        \textbf{Memory Efficiency: 13.44\% of 16.00 GB}
+    \end{exampleblock}
+    \textit{In this example, we requested too much RAM!} 
+\end{frame}
+
+\begin{frame}{Cluster Etiquette}
+    \begin{itemize}
+        \item \textbf{Don't Over-request:} It blocks resources others could use and delays your own start time.
+        \item \textbf{Use Scratch:} Avoid heavy I/O on your home directory; use global scratch or local node storage.
+        \item \textbf{Cleanup:} Delete large temporary files and finished job artifacts.
+        \item \textbf{Test First:} Do not submit a 1000-job array without testing if the script works first.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+
+\begin{frame}{Setup Micro Cluster}
+    \begin{block}{Goal}
+        Create a small cluster for learning Slurm concepts.
+    \end{block}
+    
+    \begin{enumerate}
+        \item \textbf{Stage 1 (Array):} Generate 10 random data files (Python script).
+        \item \textbf{Stage 2 (Dependent):} An analysis script that waits for Stage 1 to finish, then calculates the average of all files.
+        \item \textbf{Optimisation:} Use \texttt{seff} on Stage 1 to see if we requested appropriate memory.
+    \end{enumerate}
+\end{frame}
+%------------------------------------------------
+\section{HPC in the Cloud: Core Concepts}
+
+\begin{frame}{Learning Objectives}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand the architecture of Cloud-native HPC using the Google Cloud HPC Toolkit.
+            \item \textbf{C2} - Configure a Slurm blueprint for specific regional and resource constraints.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Deploy an auto-scaling Slurm cluster using \texttt{gcluster} and Terraform.
+            \item \textbf{P2} - Manage cloud-based compute nodes and verify multi-node job execution.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{What is a "Boutique" HPC Cluster?}
+    For dev/test purposes in \textbf{europe-west2} (London), we utilize a lean architecture:
+    \begin{itemize}
+        \item \textbf{1 Controller/Login Node}: The administrative hub (e.g., \texttt{n2-standard-4}).
+        \item \textbf{2 Compute Nodes}: The "muscle" (\texttt{n2-standard-2}), auto-scaled to save costs.
+        \item \textbf{Shared Storage}: Google Cloud Filestore (NFS) mounted at \texttt{/home}.
+    \end{itemize}
+    
+    \begin{alertblock}{Cost Optimization}
+        Compute nodes only exist when jobs are in the queue. You pay for storage and the controller, but compute is "pay-as-you-go".
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+\section{The Blueprint: Infrastructure as Code}
+
+\begin{frame}[fragile]{Step 1: Regional Configuration}
+    The Cluster Toolkit uses YAML blueprints. We must target the London region (\texttt{europe-west2}):
+    
+    \begin{minted}{yaml}
+vars:
+  project_id: your-project-id
+  deployment_name: hpc-slurm-london
+  region: europe-west2
+  zone: europe-west2-a
+    \end{minted}
+    \vspace{0.5em}
+    \textit{Note: Ensure the APIs for Compute Engine and Filestore are enabled in your GCP project.}
+\end{frame}
+
+\begin{frame}[fragile]{Step 2: Defining the Compute Nodeset}
+    We limit our CPU footprint by capping the dynamic node count:
+    
+    \begin{minted}{yaml}
+- id: compute_nodeset
+  source: community/modules/compute/schedmd-slurm-gcp-v6-nodeset
+  settings:
+    node_count_dynamic_max: 2
+    machine_type: n2-standard-2
+    allow_automatic_updates: false
+    \end{minted}
+    
+    \begin{block}{Dynamic Scaling}
+        \texttt{node\_count\_dynamic\_max: 2} ensures Slurm never scales above 4 total vCPUs in this partition.
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+\section{Deployment and Testing}
+
+\begin{frame}[fragile]{Phase 3: Launching the Cluster}
+    We use \texttt{gcluster} to generate Terraform files, then apply them:
+    
+    \begin{minted}{bash}
+# 1. Generate the deployment folder
+gcluster create --blueprint-config my-hpc-slurm.yaml
+
+# 2. Navigate and Build
+cd hpc-slurm-london
+terraform init
+terraform apply
+    \end{minted}
+    
+    \textit{This process provisions the network, storage, and the Slurm controller.}
+\end{frame}
+
+\begin{frame}[fragile]{Phase 4: Running Your First Job}
+    Once deployed, SSH into the login node and submit a multi-node test:
+    
+    \begin{minted}{bash}
+# Check cluster state
+sinfo
+
+# Submit a 2-node job
+cat > hello.slurm << 'EOF'
+#!/bin/bash
+#SBATCH -N 2
+#SBATCH -n 2
+#SBATCH -p compute
+srun hostname
+EOF
+
+sbatch hello.slurm
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+\section{Summary and Cleanup}
+
+\begin{frame}{Key Takeaways}
+    \begin{itemize}
+        \item \textbf{Auto-Scaling}: Cloud Slurm provides "elastic" compute that disappears when idle.
+        \item \textbf{Blueprint Control}: YAML files allow precise control over hardware and region.
+        \item \textbf{Consistency}: The Filestore ensures the same environment across all compute nodes.
+    \end{itemize}
+    
+    \begin{alertblock}{Crucial: Teardown}
+        Always run \texttt{terraform destroy} when finished to avoid ongoing charges for storage and controller nodes.
+    \end{alertblock}
+    
+\end{frame}
+
+\begin{frame}[fragile]{Phase 4: Running Your First Job}
+    Once deployed, SSH into the login node and submit a multi-node test:
+    
+    \begin{minted}{bash}
+# Check cluster state
+sinfo
+
+# Submit a 2-node job
+cat > hello.slurm << 'EOF'
+#!/bin/bash
+#SBATCH -N 2
+#SBATCH -n 2
+#SBATCH -p compute
+srun hostname
+EOF
+
+sbatch hello.slurm
+    \end{minted}
+\end{frame}
+
+
+\begin{frame}[fragile]{Expanded Cluster Setup Script}
+  
+    
+    \begin{minted}{bash}
+
+blueprint_name: hpc-slurm-small
+
+vars:
+  project_id: YOUR_PROJECT_ID_HERE
+  deployment_name: hpc-slurm-london
+  region: europe-west2
+  zone: europe-west2-a
+
+    
+    \end{minted}
+\end{frame}
+
+
+\begin{frame}[fragile]{Expanded Cluster Setup Script}
+
+    \begin{minted}{bash}
+# 1. Infrastructure: Network and Storage
+deployment_groups:
+- group: primary
+  modules:
+  - id: network
+    source: modules/network/vpc
+
+  - id: homefs
+    source: modules/storage/filestore
+    use: [network]
+    settings:
+      local_mount: /home
+    \end{minted}
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Expanded Cluster Setup Script}
+
+    \begin{minted}{bash}
+ # 2. Compute: The Auto-scaling Partition
+  - id: compute_nodeset
+    source: community/modules/compute/schedmd-slurm-gcp-v6-nodeset
+    use: [network]
+    settings:
+      node_count_dynamic_max: 2
+      machine_type: n2-standard-2
+      allow_automatic_updates: false
+  - id: compute_partition
+    source: community/modules/compute/schedmd-slurm-gcp-v6-partition
+    use: [compute_nodeset]
+    settings:
+      partition_name: compute
+      is_default: true
+    \end{minted}
+\end{frame}
+
+ 
+
+
+\begin{frame}[fragile]{Expanded Cluster Setup Script}
+
+    \begin{minted}{bash}
+  # 3. Access: Login and Controller Nodes
+  - id: slurm_login
+    source: community/modules/scheduler/schedmd-slurm-gcp-v6-login
+    use: [network, compute_partition, homefs]
+
+  - id: slurm_controller
+    source: community/modules/scheduler/schedmd-slurm-gcp-v6-controller
+    use: [network, compute_partition, homefs, slurm_login]]
+    \end{minted}
+\end{frame}
+ 
+
+ 
+
+\begin{frame}{Activity: The Pipeline}
+    \begin{block}{Goal}
+        Create a 3-stage workflow using arrays and dependencies.
+    \end{block}
+    
+    \begin{enumerate}
+        \item \textbf{Stage 1 (Array):} Generate 10 random data files (Python script).
+        \item \textbf{Stage 2 (Dependent):} An analysis script that waits for Stage 1 to finish, then calculates the average of all files.
+        \item \textbf{Optimisation:} Use \texttt{seff} on Stage 1 to see if we requested appropriate memory.
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Job Arrays:} Manage many similar tasks easily (\texttt{--array}).
+        \item \textbf{Dependencies:} Chain jobs together (\texttt{--dependency}).
+        \item \textbf{Backfill:} Short, accurate walltimes start faster.
+        \item \textbf{Efficiency:} Use \texttt{seff} to tune your resource requests.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:} Shared-Memory Parallelism with OpenMP.
+\end{frame}
+
+\end{document}

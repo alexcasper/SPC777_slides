@@ -25,7 +25,7 @@
 \title{PySpark Part 6: Streaming ML}
 \subtitle{Hyperparameter Tuning and Real-Time Inference}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -130,14 +130,11 @@ from pyspark.ml import Pipeline
 from pyspark.ml.classification import LogisticRegression
 from pyspark.ml.tuning import CrossValidator, ParamGridBuilder
 from pyspark.ml.evaluation import BinaryClassificationEvaluator
-
 # 1. Load Historical Batch Data
 static_df = spark.read.parquet("data/historical_logs")
-
 # 2. Define the Algorithm
 lr = LogisticRegression(labelCol="is_fraud")
 pipeline = Pipeline(stages=[...assembler, lr])
-
 # 3. Define the Grid (Search Space)
 paramGrid = ParamGridBuilder() \
     .addGrid(lr.regParam, [0.1, 0.01]) \
@@ -155,17 +152,15 @@ cv = CrossValidator(
     evaluator=BinaryClassificationEvaluator(labelCol="is_fraud"),
     numFolds=3
 )
-
 # 5. Train (This takes time!)
 cvModel = cv.fit(static_df)
-
 # 6. Extract and Save the Best Model
 best_model = cvModel.bestModel
 best_model.write().overwrite().save("models/fraud_detection_v1")
     \end{minted}
     
     \begin{block}{Outcome}
-        We now have a serialized, optimized model stored on disk/S3.
+        We now have a serialized, optimized model stored on disk.
     \end{block}
 \end{frame}
 

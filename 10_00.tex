@@ -2,11 +2,10 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-\usepackage{substr}
 
-% Theme Path Configuration
+\usepackage{substr}
 \makeatletter
-\def\input@path{{theme/}} 
+\def\input@path{{theme/}} % Ensure theme files are in this directory
 \makeatother
 
 \usetheme{qmul}
@@ -15,277 +14,583 @@
 \usepackage{minted}
 \usepackage{setspace}
 \usepackage{color}
-\usepackage{pifont}
 
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 3: Storage and Scaling}
-\subtitle{Persistence and Autoscaling Strategies}
-
-\author{Cloud Beamer}
-
-\institute
-{
-    School of Physical and Chemical Sciences \\
-    Queen Mary, University of London
-}
+\title{The Well-Architected Framework}
+\subtitle{Reliability Pillar: Building Resilient Systems}
+\author{Alex Cline}
+\institute{School of Physical and Chemical Sciences \\ Queen Mary, University of London}
 \date{\today}
-
-%----------------------------------------------------------------------------------------
-%    PRESENTATION SLIDES
-%----------------------------------------------------------------------------------------
 
 \begin{document}
 
-% ========================================
 % TITLE SLIDE
-% ========================================
 \begin{frame}
     \titlepage
 \end{frame}
 
-% ========================================
 % OVERVIEW
-% ========================================
-\setbeamertemplate{section in toc}{%
-  \leavevmode%
-  \inserttocsection\par%
-}
-\setbeamertemplate{subsection in toc}{
-  \leavevmode
-  \inserttocsubsection\par}
-
 \begin{frame}{Overview}
     \tableofcontents
 \end{frame}
 
-%------------------------------------------------
-
+% LEARNING OBJECTIVES
 \begin{frame}{Learning Objectives}
     \begin{block}{Session Objectives}    
         \begin{itemize}
-            \item \textbf{C1} - Understand PersistentVolumes (PV) and Claims (PVC).
-            \item \textbf{C2} - Configure StorageClasses for dynamic provisioning.
-            \item \textbf{C3} - Master Horizontal Pod Autoscaling (HPA) and Cluster Autoscaling.
-        \end{itemize}
-    \end{block}
-    \begin{block}{Practical Skills}    
-        \begin{itemize}
-            \item \textbf{P1} - Implement persistent storage for a database.
-            \item \textbf{P2} - Deploy a HorizontalPodAutoscaler based on CPU usage.
-            \item \textbf{P3} - Observe node scaling behaviors in a managed cluster.
+            \item \textbf{C1} - Define the core principles of the Reliability Pillar and understand the difference between High Availability (HA) and Disaster Recovery (DR).
+            \item \textbf{C2} - Calculate and apply RTO and RPO to workload requirements.
+            \item \textbf{C3} - Design resilient architectures using Multi-AZ deployments, decoupling, and auto-scaling.
+            \item \textbf{C4} - Apply reliability strategies to specific scientific, AI, and business workloads.
         \end{itemize}
     \end{block}
 \end{frame}
 
-%------------------------------------------------
+\section{Philosophy \& Design Principles}
 
-\section{Kubernetes Storage Architecture}
-
-\begin{frame}{}
-    \Large \centering Section 1: Storage Architecture
-\end{frame}
-
-\begin{frame}{The Storage Challenge}
-    \begin{alertblock}{Ephemeral Containers}
-        Just like in Docker, data in a Kubernetes Pod is ephemeral.
-        If a Pod crashes or is rescheduled to a different node, the data is lost.
-    \end{alertblock}
-
-    \begin{block}{Requirements for Stateful Apps}
-        Databases (MySQL, Postgres) require:
-        \begin{itemize}
-            \item Storage that survives Pod restarts.
-            \item Storage that follows the Pod to a new node.
-            \item Performance and durability guarantees.
-        \end{itemize}
+\begin{frame}{What is Reliability in the Cloud?}
+    \begin{block}{Definition}
+        The Reliability pillar encompasses the ability of a workload to perform its intended function correctly and consistently when it’s expected to. This includes the ability to operate and test the workload through its total lifecycle.
     \end{block}
-\end{frame}
-
-\begin{frame}{PV and PVC Model}
     
-    Kubernetes decouples storage \textbf{provisioning} from \textbf{usage}.
+    \begin{itemize}
+        \item \textbf{Foundations:} Setting up networking, service quotas, and topology before you start.
+        \item \textbf{Workload Architecture:} Designing for distributed systems and preventing single points of failure.
+        \item \textbf{Change Management:} Anticipating how deployments affect the system.
+        \item \textbf{Failure Management:} How the system detects, reacts to, and recovers from faults.
+    \end{itemize}
+\end{frame}
 
+\begin{frame}{The Five Design Principles}
+    \begin{enumerate}
+        \item \textbf{Automatically recover from failure:} Monitor key performance indicators (KPIs). Trigger automation when a threshold is breached (e.g., replace a crashed node automatically).
+        \item \textbf{Test recovery procedures:} In the cloud, you can test how your system fails. Use "Game Days" to simulate catastrophic events in a safe environment.
+        \item \textbf{Scale horizontally to increase aggregate workload availability:} Replace one large monolithic resource with multiple smaller resources. This reduces the blast radius of a single failure.
+        \item \textbf{Stop guessing capacity:} Monitor demand and system utilization, and automate the addition or removal of resources (Auto Scaling) to maintain optimal performance without over-provisioning.
+        \item \textbf{Manage change in automation:} Changes to your infrastructure should be made using automation (Infrastructure as Code) to ensure consistency and reversibility.
+    \end{enumerate}
+\end{frame}
+
+\section{Core Concepts: HA, DR, RTO, and RPO}
+
+\begin{frame}{High Availability (HA) vs. Disaster Recovery (DR)}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{block}{PersistentVolume (PV)}
-            The actual piece of storage in the cluster (e.g., AWS EBS volume, NFS share).
-            It is a cluster-level resource.
+        \begin{block}{High Availability (HA)}
+            \textbf{Goal:} Prevent downtime during normal operations and localized component failures.
+            \begin{itemize}
+                \item Focuses on fault tolerance.
+                \item Achieved via Multi-AZ (Availability Zone) deployments, Load Balancers, and Auto Scaling.
+                \item "Keeping the lights on."
+            \end{itemize}
         \end{block}
-        
+
         \column{0.5\textwidth}
-        \begin{block}{PersistentVolumeClaim (PVC)}
-            A request for storage by a user.
-            "I need 10Gi of ReadWriteOnce storage."
-            Pods consume PVCs, not PVs directly.
+        \begin{block}{Disaster Recovery (DR)}
+            \textbf{Goal:} Prepare for and recover from rare, catastrophic events (e.g., natural disaster wiping out an entire region, malicious data deletion).
+            \begin{itemize}
+                \item Focuses on data backup and geographic redundancy.
+                \item Achieved via Cross-Region Replication and backup vaults.
+                \item "Getting the lights back on after an earthquake."
+            \end{itemize}
         \end{block}
     \end{columns}
 \end{frame}
 
-\begin{frame}{Access Modes}
-    When defining a PVC, you must specify how it can be mounted:
+\section{Strategies for High Availability}
 
-    \begin{itemize}
-        \item \textbf{ReadWriteOnce (RWO):} Mounted as read-write by a \textit{single} node. (Standard for Block Storage like AWS EBS).
-        \item \textbf{ReadOnlyMany (ROX):} Mounted as read-only by \textit{many} nodes.
-        \item \textbf{ReadWriteMany (RWX):} Mounted as read-write by \textit{many} nodes. (Requires NFS or Cloud Filestore).
-    \end{itemize}
+% --- SLIDE 1: ACTIVE-PASSIVE ---
+\begin{frame}{HA Strategy 1: Active-Passive (Failover)}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{The Concept}
+            Traffic is routed to a primary "Active" system. A secondary "Passive" system sits in standby, receiving replicated data but serving no live traffic.
+        \end{block}
+        \begin{itemize}
+            \item \textbf{Trigger:} Health checks detect primary failure, DNS redirects traffic to the standby.
+            \item \textbf{Pros:} Simpler to manage data consistency.
+            \item \textbf{Cons:} You pay for infrastructure that sits idle most of the time. Slight downtime during DNS propagation.
+        \end{itemize}
+
+        \column{0.5\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=1.5cm, auto, thick, scale=0.75, every node/.style={transform shape}]
+            \node[draw, rectangle, fill=blue!20, minimum width=2.5cm, minimum height=1cm] (dns) {DNS (Route 53)};
+            \node[draw, rectangle, fill=green!20, minimum width=2.5cm, minimum height=1cm, below left=of dns] (primary) {Primary (Active)};
+            \node[draw, rectangle, fill=gray!20, minimum width=2.5cm, minimum height=1cm, below right=of dns] (standby) {Standby (Passive)};
+            
+            \draw[->] (dns) -- node[above left, font=\small] {Normal} (primary);
+            \draw[->, dashed, color=red] (dns) -- node[above right, font=\small] {Failover} (standby);
+            \draw[->, dashed] (primary) -- node[below, font=\small] {Replication} (standby);
+        \end{tikzpicture}
+    \end{columns}
 \end{frame}
 
-%------------------------------------------------
+% --- SLIDE 2: ACTIVE-ACTIVE ---
+\begin{frame}{HA Strategy 2: Active-Active (Load Balanced)}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{The Concept}
+            Traffic is distributed across multiple running, active nodes simultaneously using a Load Balancer.
+        \end{block}
+        \begin{itemize}
+            \item \textbf{Trigger:} If a node fails, the load balancer instantly stops sending it traffic and routes to healthy nodes.
+            \item \textbf{Pros:} Zero idle infrastructure. Seamless failover (near-zero RTO).
+            \item \textbf{Cons:} Applications must be stateless. Complex database synchronization required.
+        \end{itemize}
 
-\section{Dynamic Provisioning}
-
-\begin{frame}{}
-    \Large \centering Section 2: Dynamic Provisioning & StorageClasses
+        \column{0.5\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=1.2cm, auto, thick, scale=0.75, every node/.style={transform shape}]
+            \node[draw, rectangle, fill=blue!20, minimum width=3cm, minimum height=1cm] (lb) {Load Balancer};
+            \node[draw, rectangle, fill=green!20, minimum width=2cm, minimum height=1cm, below left=of lb] (node1) {Node A (Active)};
+            \node[draw, rectangle, fill=green!20, minimum width=2cm, minimum height=1cm, below right=of lb] (node2) {Node B (Active)};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!20, minimum height=1.5cm, minimum width=2.5cm, below=1.5cm of lb] (db) {Shared DB Cluster};
+            
+            \draw[->] (lb) -- (node1);
+            \draw[->] (lb) -- (node2);
+            \draw[<->] (node1) -- (db);
+            \draw[<->] (node2) -- (db);
+        \end{tikzpicture}
+    \end{columns}
 \end{frame}
 
-\begin{frame}{Static vs. Dynamic Provisioning}
-    \begin{block}{Static (The Old Way)}
-        Admin manually creates 10 PVs (AWS EBS Volumes).
-        User creates a PVC that matches one of them.
+% --- SLIDE 3: MULTI-REGION ---
+\begin{frame}{HA Strategy 3: Multi-Region Architecture}
+    \begin{block}{Geographic Redundancy}
+        To survive the complete loss of an AWS Region (e.g., natural disaster), workloads are deployed across multiple geographic locations.
     \end{block}
+    
+    \vspace{0.5em}
+    \centering
+    \begin{tikzpicture}[node distance=2.5cm, auto, thick, scale=0.8, every node/.style={transform shape}]
+        \node[draw, rectangle, fill=blue!20, minimum width=4cm, minimum height=1cm] (global) {Global Traffic Manager (DNS)};
+        
+        % Region A Box
+        \node[draw, rectangle, rounded corners, fill=orange!10, minimum width=4cm, minimum height=2.5cm, below left=of global] (regA) {};
+        \node[above, font=\bfseries] at (regA.north) {Region A (EU-West)};
+        \node[draw, rectangle, fill=green!20, minimum width=2.5cm, minimum height=1cm, yshift=-0.5cm] at (regA.center) (appA) {Full App Stack};
 
-    \begin{block}{Dynamic (StorageClass)}
-        Admin defines a \textbf{StorageClass} (e.g., "fast-ssd").
-        User creates a PVC referencing "fast-ssd".
-        Kubernetes \textit{automatically} calls the cloud provider API to create the volume.
+        % Region B Box
+        \node[draw, rectangle, rounded corners, fill=orange!10, minimum width=4cm, minimum height=2.5cm, below right=of global] (regB) {};
+        \node[above, font=\bfseries] at (regB.north) {Region B (US-East)};
+        \node[draw, rectangle, fill=green!20, minimum width=2.5cm, minimum height=1cm, yshift=-0.5cm] at (regB.center) (appB) {Full App Stack};
+
+        \draw[->] (global) -- node[above left] {Latency-based Routing} (regA);
+        \draw[->] (global) -- node[above right] {Latency-based Routing} (regB);
+        \draw[<->, dashed] (appA) -- node[below, font=\small] {Asynchronous DB Replication} (appB);
+    \end{tikzpicture}
+\end{frame}
+
+% --- SLIDE 4: CELL-BASED ---
+\begin{frame}{HA Strategy 4: Cell-Based Architecture}
+    \begin{columns}
+        \column{0.55\textwidth}
+        \begin{block}{The "Bulkhead" Pattern}
+            Instead of one massive global system, the workload is divided into independent, isolated "cells" (often grouped by customer ID or geography).
+        \end{block}
+        \begin{itemize}
+            \item \textbf{Blast Radius Reduction:} If a bad code deployment or a localized spike crashes Cell 1, Cells 2 and 3 remain completely unaffected.
+            \item \textbf{Scalability:} You scale the system by simply adding more cells, rather than making existing databases infinitely large.
+            \item \textbf{Used By:} Large-scale SaaS providers, AWS underlying services.
+        \end{itemize}
+
+        \column{0.45\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=0.5cm, auto, thick, scale=0.7, every node/.style={transform shape}]
+            \node[draw, rectangle, fill=blue!20, minimum width=4cm, minimum height=1cm] (router) {Cell Router};
+            
+            \node[draw, rectangle, fill=green!20, minimum width=2.5cm, minimum height=1cm, below left=1cm and -0.5cm of router] (cell1) {Cell 1 (Users A-M)};
+            \node[draw, rectangle, fill=green!20, minimum width=2.5cm, minimum height=1cm, below right=1cm and -0.5cm of router] (cell2) {Cell 2 (Users N-Z)};
+            
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!20, minimum height=1cm, minimum width=1.5cm, below=0.5cm of cell1] (db1) {DB 1};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!20, minimum height=1cm, minimum width=1.5cm, below=0.5cm of cell2] (db2) {DB 2};
+            
+            \draw[->] (router) -- (cell1);
+            \draw[->] (router) -- (cell2);
+            \draw[<->] (cell1) -- (db1);
+            \draw[<->] (cell2) -- (db2);
+            
+            % Draw an X over cell 1 to show isolation
+            \draw[red, very thick] (cell1.south west) -- (cell1.north east);
+            \draw[red, very thick] (cell1.north west) -- (cell1.south east);
+        \end{tikzpicture}
+    \end{columns}
+\end{frame}
+
+\section{Introduction to Disaster Recovery}
+
+\begin{frame}{What constitutes a "Disaster"?}
+    \begin{block}{Definition}
+        An event that causes a severe disruption to a workload, extending beyond the localized failures that High Availability (HA) is designed to handle.
     \end{block}
-\end{frame}
-
-\begin{frame}[fragile]{Defining a PVC}
-    \begin{minted}{yaml}
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: db-claim
-spec:
-  accessModes:
-    - ReadWriteOnce
-  resources:
-    requests:
-      storage: 10Gi
-  storageClassName: standard # triggers dynamic provisioning
-    \end{minted}
-
-    \begin{itemize}
-        \item When this YAML is applied, K8s provisions a 10GB disk and binds it to the claim.
-    \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{StatefulSets & Storage}
-    StatefulSets generate a unique PVC for \textbf{each} replica using a template.
-
-    \begin{minted}{yaml}
-# Inside StatefulSet Spec
-volumeClaimTemplates:
-- metadata:
-    name: data
-  spec:
-    accessModes: [ "ReadWriteOnce" ]
-    storageClassName: "standard"
-    resources:
-      requests:
-        storage: 1Gi
-    \end{minted}
-
-    \textit{Result: web-0 gets data-web-0, web-1 gets data-web-1, etc.}.
-\end{frame}
-
-%------------------------------------------------
-
-\section{Autoscaling Strategies}
-
-\begin{frame}{}
-    \Large \centering Section 3: Autoscaling Strategies
-\end{frame}
-
-\begin{frame}{Scaling Dimensions}
     
     \begin{itemize}
-        \item \textbf{Horizontal Pod Autoscaler (HPA):} Adds \textit{more} Pods (replicas) when load increases.
-        \item \textbf{Vertical Pod Autoscaler (VPA):} Makes Pods \textit{bigger} (more CPU/RAM) when load increases.
-        \item \textbf{Cluster Autoscaler:} Adds more \textit{Nodes} (VMs) when the cluster runs out of capacity.
+        \item \textbf{Natural Disasters:} Earthquakes, floods, or severe weather severing power and network lines to an entire AWS Region.
+        \item \textbf{Technical Failures:} Core routing protocol failures, massive systemic hardware degradation.
+        \item \textbf{Human Error:} An administrator accidentally deleting a production database or misconfiguring a core network route.
+        \item \textbf{Malicious Action:} Ransomware encrypting storage volumes, intentional data destruction by a bad actor.
     \end{itemize}
 \end{frame}
 
-\begin{frame}[fragile]{Horizontal Pod Autoscaler (HPA)}
-    Automatically scales the number of pods in a replication controller, deployment, replica set or stateful set based on observed CPU utilization.
+\begin{frame}{The DR Continuum: Balancing Cost and Speed}
+    \begin{alertblock}{The Iron Triangle of DR}
+        You can have it fast, you can have it cheap, or you can have zero data loss. Pick two. As RTO and RPO approach zero, the cost approaches infinity.
+    \end{alertblock}
 
-    \begin{minted}{yaml}
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: php-apache
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: php-apache
-  minReplicas: 1
-  maxReplicas: 10
-  metrics:
-  - type: Resource
-    resource:
-      name: cpu
-      target:
-        type: Utilization
-        averageUtilization: 50
-    \end{minted}
-    \textit{If average CPU > 50\%, add replicas up to 10}.
+    \vspace{1em}
+    \centering
+    \begin{tikzpicture}[xscale=1.2, yscale=0.8]
+        % Arrow
+        \draw[thick, ->] (0,0) -- (10,0);
+        \draw[thick, ->] (0,0) -- (0,4) node[above] {Cost \& Complexity};
+        
+        % Labels on X axis
+        \node[below, text width=2cm, align=center] at (1,0) {Backup \&\\Restore};
+        \node[below, text width=2cm, align=center] at (4,0) {Pilot\\Light};
+        \node[below, text width=2cm, align=center] at (7,0) {Warm\\Standby};
+        \node[below, text width=2cm, align=center] at (9.5,0) {Multi-Site\\Active/Active};
+        
+        % Curve
+        \draw[blue, thick, domain=0:9.5, samples=100] plot (\x, {0.1 * exp(0.38 * \x)});
+        
+        \node[above right, text=blue] at (6, 2) {Exponential Cost Curve};
+        \node[below right] at (10, 0) {Decreasing RTO / RPO};
+    \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{Cluster Autoscaler}
-    \begin{block}{How it works}
-        It watches for Pods that are stuck in a \textbf{Pending} state because no node has enough free CPU/RAM.
+
+\begin{frame}{Measuring Reliability: RTO and RPO}
+    \begin{alertblock}{The Business Metrics of Failure}
+        Every architecture choice in DR is driven by these two metrics. The closer to zero they get, the exponentially more expensive the architecture becomes.
+    \end{alertblock}
+
+    \begin{itemize}
+        \item \textbf{Recovery Time Objective (RTO):} How long can the system be down before it causes unacceptable harm? (e.g., "We must be back online within 4 hours.")
+        \item \textbf{Recovery Point Objective (RPO):} How much data can we afford to lose? (e.g., "We backup every hour, so our RPO is 1 hour of lost data.")
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Disaster Recovery Strategies}
+    \begin{table}[]
+        \centering
+        \resizebox{\textwidth}{!}{%
+        \begin{tabular}{@{}llll@{}}
+        \toprule
+        \textbf{Strategy} & \textbf{Description} & \textbf{Cost} & \textbf{RTO / RPO} \\ \midrule
+        \textbf{Backup \& Restore} & Data is backed up to S3. Restore manually. & \$ (Low) & Hours to Days \\
+        \textbf{Pilot Light} & Core services run minimally. Scale up on disaster. & \$\$ & Tens of Minutes \\
+        \textbf{Warm Standby} & Scaled-down version of full environment always running. & \$\$\$ & Minutes \\
+        \textbf{Multi-Site Active/Active} & Full environment running in multiple regions simultaneously. & \$\$\$\$ (High) & Near Zero \\ \bottomrule
+        \end{tabular}%
+        }
+    \end{table}
+\end{frame}
+
+\section{The Four DR Strategies}
+
+% --- STRATEGY 1: BACKUP AND RESTORE ---
+\begin{frame}{Strategy 1: Backup and Restore}
+    \begin{columns}
+        \column{0.45\textwidth}
+        \begin{block}{The Concept}
+            Data and configurations are backed up to a secondary region. In a disaster, infrastructure must be provisioned from scratch before data is restored.
+        \end{block}
+        \begin{itemize}
+            \item \textbf{RTO/RPO:} Hours to Days.
+            \item \textbf{Cost:} Very Low (Storage costs only).
+            \item \textbf{Use Case:} Non-critical internal tools, archival research data.
+        \end{itemize}
+
+        \column{0.55\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=1.5cm, auto, thick, scale=0.65, every node/.style={transform shape}]
+            % Region A
+            \node[draw, rectangle, fill=green!10, minimum width=3.5cm, minimum height=3cm] (regA) {};
+            \node[above, font=\bfseries] at (regA.north) {Primary Region};
+            \node[draw, rectangle, fill=green!30, minimum width=2.5cm, minimum height=0.8cm, yshift=0.5cm] at (regA.center) (appA) {Web Tier};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!30, minimum height=1cm, minimum width=2cm, below=0.5cm of appA] (dbA) {Database};
+
+            % S3 Bucket in middle
+            \node[draw, rectangle, fill=blue!20, minimum width=2cm, minimum height=1cm, right=1.5cm of regA] (s3) {S3 Backup};
+
+            % Region B
+            \node[draw, rectangle, fill=gray!10, minimum width=3.5cm, minimum height=3cm, right=1.5cm of s3] (regB) {};
+            \node[above, font=\bfseries] at (regB.north) {DR Region};
+            \node[text=gray, align=center] at (regB.center) {No Infrastructure\\Provisioned Yet};
+
+            \draw[->, thick] (dbA) -- (s3);
+            \draw[->, thick, dashed] (s3) -- node[above] {Restore on} node[below]{Disaster} (regB);
+        \end{tikzpicture}
+    \end{columns}
+\end{frame}
+
+% --- STRATEGY 2: PILOT LIGHT ---
+\begin{frame}{Strategy 2: Pilot Light}
+    \begin{columns}
+        \column{0.45\textwidth}
+        \begin{block}{The Concept}
+            The core element (the database) is kept running in the DR region and synchronized. The rest of the infrastructure (web servers) is "switched off" or scaled to zero.
+        \end{block}
+        \begin{itemize}
+            \item \textbf{RTO/RPO:} Tens of Minutes.
+            \item \textbf{Cost:} Low (Paying only for DB storage/sync).
+            \item \textbf{Recovery Action:} "Turn on" the web servers (scale out via IaC) and point DNS to the new region.
+        \end{itemize}
+
+        \column{0.55\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=1.5cm, auto, thick, scale=0.65, every node/.style={transform shape}]
+            % Region A
+            \node[draw, rectangle, fill=green!10, minimum width=3.5cm, minimum height=3.5cm] (regA) {};
+            \node[above, font=\bfseries] at (regA.north) {Primary Region};
+            \node[draw, rectangle, fill=green!30, minimum width=2.5cm, minimum height=0.8cm, yshift=0.8cm] at (regA.center) (appA) {Active Web Servers};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!30, minimum height=1cm, minimum width=2cm, below=0.5cm of appA] (dbA) {Primary DB};
+
+            % Region B
+            \node[draw, rectangle, fill=orange!10, minimum width=3.5cm, minimum height=3.5cm, right=2cm of regA] (regB) {};
+            \node[above, font=\bfseries] at (regB.north) {DR Region (Pilot Light)};
+            \node[draw, rectangle, dashed, text=gray, fill=gray!10, minimum width=2.5cm, minimum height=0.8cm, yshift=0.8cm] at (regB.center) (appB) {Servers (Off)};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!30, minimum height=1cm, minimum width=2cm, below=0.5cm of appB] (dbB) {Standby DB};
+
+            \draw[->, thick, dashed] (dbA) -- node[above] {Async} node[below]{Replication} (dbB);
+        \end{tikzpicture}
+    \end{columns}
+\end{frame}
+
+% --- STRATEGY 3: WARM STANDBY ---
+\begin{frame}{Strategy 3: Warm Standby}
+    \begin{columns}
+        \column{0.45\textwidth}
+        \begin{block}{The Concept}
+            A scaled-down, fully functional version of the primary environment is always running in the DR region.
+        \end{block}
+        \begin{itemize}
+            \item \textbf{RTO/RPO:} Minutes.
+            \item \textbf{Cost:} Medium-High (Paying for active compute).
+            \item \textbf{Recovery Action:} Route53 fails over DNS. Auto-scaling expands the small footprint to handle full production load.
+        \end{itemize}
+
+        \column{0.55\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=1.5cm, auto, thick, scale=0.65, every node/.style={transform shape}]
+            \node[draw, rectangle, fill=blue!20, minimum width=4cm, minimum height=0.8cm] (dns) {DNS (Route 53)};
+
+            % Region A
+            \node[draw, rectangle, fill=green!10, minimum width=3.5cm, minimum height=3.5cm, below left=1cm and -1cm of dns] (regA) {};
+            \node[above, font=\bfseries] at (regA.north) {Primary (100\% Scale)};
+            \node[draw, rectangle, fill=green!30, minimum width=2.5cm, minimum height=1cm, yshift=0.5cm] at (regA.center) (appA) {100x Web Servers};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!30, minimum height=1cm, minimum width=2cm, below=0.5cm of appA] (dbA) {Primary DB};
+
+            % Region B
+            \node[draw, rectangle, fill=orange!10, minimum width=3.5cm, minimum height=3.5cm, below right=1cm and -1cm of dns] (regB) {};
+            \node[above, font=\bfseries] at (regB.north) {DR (10\% Scale)};
+            \node[draw, rectangle, fill=orange!30, minimum width=2.5cm, minimum height=0.5cm, yshift=0.5cm] at (regB.center) (appB) {10x Web Servers};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!30, minimum height=1cm, minimum width=2cm, below=0.5cm of appB] (dbB) {Standby DB};
+
+            \draw[->, thick] (dns) -- node[left] {Active} (regA);
+            \draw[->, thick, dashed, red] (dns) -- node[right] {Failover} (regB);
+            \draw[->, thick, dashed] (dbA) -- node[below, font=\small] {Replication} (dbB);
+        \end{tikzpicture}
+    \end{columns}
+\end{frame}
+
+% --- STRATEGY 4: MULTI-SITE ACTIVE/ACTIVE ---
+\begin{frame}{Strategy 4: Multi-Site Active/Active}
+    \begin{columns}
+        \column{0.45\textwidth}
+        \begin{block}{The Concept}
+            The workload is deployed in multiple regions, and both regions are actively serving live user traffic simultaneously.
+        \end{block}
+        \begin{itemize}
+            \item \textbf{RTO/RPO:} Near Zero (Seconds).
+            \item \textbf{Cost:} Very High (Duplicated full infrastructure).
+            \item \textbf{Complexity:} Extreme. Requires bi-directional data replication and careful conflict resolution (e.g., DynamoDB Global Tables).
+        \end{itemize}
+
+        \column{0.55\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=1.5cm, auto, thick, scale=0.65, every node/.style={transform shape}]
+            \node[draw, rectangle, fill=blue!20, minimum width=4cm, minimum height=0.8cm] (dns) {Global Load Balancer};
+
+            % Region A
+            \node[draw, rectangle, fill=green!10, minimum width=3.5cm, minimum height=3.5cm, below left=1cm and -1cm of dns] (regA) {};
+            \node[above, font=\bfseries] at (regA.north) {Region A (Active)};
+            \node[draw, rectangle, fill=green!30, minimum width=2.5cm, minimum height=1cm, yshift=0.5cm] at (regA.center) (appA) {App Stack A};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!30, minimum height=1cm, minimum width=2cm, below=0.5cm of appA] (dbA) {DB Node A};
+
+            % Region B
+            \node[draw, rectangle, fill=green!10, minimum width=3.5cm, minimum height=3.5cm, below right=1cm and -1cm of dns] (regB) {};
+            \node[above, font=\bfseries] at (regB.north) {Region B (Active)};
+            \node[draw, rectangle, fill=green!30, minimum width=2.5cm, minimum height=1cm, yshift=0.5cm] at (regB.center) (appB) {App Stack B};
+            \node[draw, cylinder, shape border rotate=90, aspect=0.25, fill=yellow!30, minimum height=1cm, minimum width=2cm, below=0.5cm of appB] (dbB) {DB Node B};
+
+            \draw[->, thick] (dns) -- node[left] {50\%} (regA);
+            \draw[->, thick] (dns) -- node[right] {50\%} (regB);
+            \draw[<->, thick] (dbA) -- node[below, font=\small] {Bi-Directional Sync} (dbB);
+        \end{tikzpicture}
+    \end{columns}
+\end{frame}
+
+\section{Testing and Automation}
+
+\begin{frame}{Testing Your DR Plan (Game Days)}
+    \begin{alertblock}{The Golden Rule of DR}
+        An untested Disaster Recovery plan is not a plan; it is a hypothesis. 
+    \end{alertblock}
+
+    \begin{itemize}
+        \item \textbf{Chaos Engineering:} Intentionally injecting failures into your system (e.g., terminating instances, simulating packet loss) to verify that the automated recovery mechanisms work.
+        \item \textbf{AWS Fault Injection Simulator (FIS):} A managed service for running controlled chaos engineering experiments on AWS workloads.
+        \item \textbf{Drift Detection:} Ensuring your primary region and DR region are running the exact same version of your code and infrastructure. (This is why IaC is mandatory).
+    \end{itemize}
+\end{frame}
+
+
+
+\section{Architectural Patterns for Reliability}
+
+\begin{frame}{Decoupling the Architecture}
+    \begin{block}{The Problem with Tight Coupling}
+        In a tightly coupled system, if Component A calls Component B directly, and Component B crashes, Component A also crashes. The failure cascades.
     \end{block}
 
-    \begin{enumerate}
-        \item HPA detects high load and creates 5 new Pods.
-        \item Cluster is full; 2 Pods cannot be scheduled (Pending).
-        \item Cluster Autoscaler talks to AWS/Azure/GCP API.
-        \item A new Node (VM) is provisioned and joins the cluster.
-        \item Pending Pods are scheduled on the new Node.
-    \end{enumerate}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{The Solution: Loose Coupling}
+        \begin{itemize}
+            \item Use message queues (e.g., Amazon SQS) to buffer requests.
+            \item Component A sends a message to the queue. Component B reads from the queue at its own pace.
+            \item If B crashes, messages safely wait in the queue until B recovers.
+        \end{itemize}
+
+        \column{0.5\textwidth}
+        \textbf{Implementation}
+        \begin{itemize}
+            \item \textbf{Dead Letter Queues (DLQ):} Isolate messages that repeatedly fail processing for later debugging.
+            \item \textbf{Exponential Backoff:} If an API call fails, wait progressively longer before retrying to avoid overwhelming a struggling service.
+        \end{itemize}
+    \end{columns}
 \end{frame}
 
-%------------------------------------------------
-
-\section{Hands-on Exercise}
-
-\begin{frame}{}
-    \Large \centering Section 4: Hands-on Exercise
+\begin{frame}{Data Layer Reliability}
+    \begin{itemize}
+        \item \textbf{Read Replicas:} Offload heavy read traffic from the primary database to read-only copies to prevent the primary database from crashing under load.
+        \item \textbf{Multi-AZ Deployments (RDS):} Amazon automatically provisions and maintains a synchronous standby replica in a different Availability Zone. If the primary fails, DNS automatically fails over to the standby.
+        \item \textbf{Amazon S3 Versioning \& Object Lock:} Protects against accidental overwrites and malicious deletions (e.g., ransomware).
+    \end{itemize}
 \end{frame}
 
-\begin{frame}{Activity: Scaling a Stateful App}
-    \begin{block}{Goal}
-        Deploy a database with persistent storage and a web app that auto-scales under load.
+\section{Reliability in Academic \& Scientific Contexts}
+
+\begin{frame}{Reliability: AI and Machine Learning}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Training Resiliency}
+            \textbf{Focus: Preventing wasted compute hours}
+            \begin{itemize}
+                \item \textbf{Checkpointing:} Save model weights to S3 every $N$ epochs. If a Spot Instance is interrupted, training resumes from the last checkpoint, not from scratch.
+                \item \textbf{Data Pipeline Resiliency:} Use SQS to manage the stream of training data. If the preprocessing node fails, data isn't lost.
+            \end{itemize}
+        \end{block}
+
+        \column{0.5\textwidth}
+        \begin{block}{Inference Resiliency}
+            \textbf{Focus: Consistent model serving}
+            \begin{itemize}
+                \item \textbf{Multi-Model Endpoints:} Use SageMaker to deploy models across multiple AZs automatically.
+                \item \textbf{Shadow Deployments:} Test a new model version silently alongside the old one. Compare outputs before fully routing traffic to the new model (preventing bad updates).
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Reliability: Scientific HPC and Research}
+    \begin{block}{The Academic Challenge}
+        Researchers often run massive, days-long jobs (e.g., Genomics, Fluid Dynamics) on clusters that they assemble ad-hoc.
     \end{block}
 
-    \textbf{Steps:}
-    \begin{enumerate}
-        \item Deploy \textbf{PostgreSQL} using a StatefulSet + PVC.
-        \item Deploy a PHP/Apache web app (Deployment).
-        \item Apply an \textbf{HPA} targeting 50\% CPU.
-        \item Generate load (using a busybox generator).
-        \item Watch \texttt{kubectl get hpa -w} to see replicas increase.
-    \end{enumerate}
+    \begin{itemize}
+        \item \textbf{Infrastructure as Code (IaC) for Reproducibility:} Using Terraform to spin up an HPC cluster guarantees that if the cluster is accidentally destroyed, it can be perfectly recreated in minutes.
+        \item \textbf{Decoupled Storage:} Store simulation data on FSx or EFS (network storage), not on the EC2 instance's local disk. If the compute node dies, the data survives.
+        \item \textbf{Quotas and Limits:} Scientific codes can accidentally trigger "infinite loops" of API calls or resource spawning. Set strict AWS Account Service Quotas to prevent runaway processes from hitting limits that crash other research workloads.
+    \end{itemize}
 \end{frame}
 
-%------------------------------------------------
+\section{Interactive Scenarios}
+
+\begin{frame}{Scenario 1: The "Zombie" Database}
+    \begin{block}{The Problem}
+        A university's climate simulation database is running on a single large EC2 instance (m5.24xlarge). A power failure in the specific AWS data center causes the instance to go down. Because the IP address was hard-coded in the simulation scripts, and there was no automated failover, the research team loses 48 hours of work and must manually provision a new server, restore from a 2-day-old backup, and update all scripts.
+    \end{block}
+
+    \textbf{Student Task:} Re-architect this workflow for Reliability. Focus on reducing both RTO and RPO.
+    \begin{itemize}
+        \item \textbf{Hint:} Think about moving from EC2 to a managed service like RDS with \textit{Multi-AZ}.
+        \item \textbf{Hint:} How could \textit{DNS names} (Route53) replace hard-coded IPs?
+        \item \textbf{Hint:} Discuss the role of Automated Snapshots.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Scenario 2: The "Thundering Herd" API}
+    \begin{block}{The Problem}
+        A startup built an ML inference API. During a conference, usage spikes by 10,000\%. The database backend becomes overwhelmed and starts rejecting connections. 
+        
+        The frontend client applications are programmed to immediately retry the API call if it fails. Thousands of clients retrying simultaneously act like a DDoS attack, keeping the backend permanently crashed.
+    \end{block}
+
+    \textbf{Student Task:} Implement reliability patterns to protect the backend and handle the traffic spike gracefully.
+    \begin{itemize}
+        \item \textbf{Hint:} Look into implementing \textit{Exponential Backoff and Jitter} on the client side.
+        \item \textbf{Hint:} How can an \textit{SQS Queue} act as a shock absorber between the API Gateway and the database?
+    \end{itemize}
+\end{frame}
 
 \begin{frame}{Summary}
     \begin{itemize}
-        \item \textbf{PV/PVC:} Decouple storage hardware from application requests.
-        \item \textbf{StorageClasses:} Enable automatic, dynamic volume creation in the cloud.
-        \item \textbf{StatefulSets:} Use \texttt{volumeClaimTemplates} to give every replica its own disk.
-        \item \textbf{HPA:} Scales Pods out based on metrics (CPU/RAM).
-        \item \textbf{Cluster Autoscaler:} Scales Nodes out when the cluster is full.
+        \item \textbf{Assume everything will fail:} Hardware degrades, networks drop, and natural disasters happen. Design for when, not if.
+        \item \textbf{High Availability $\neq$ Disaster Recovery:} HA keeps you running through normal failures; DR saves you from catastrophic ones.
+        \item \textbf{Decouple components:} Prevent localized failures from causing systemic crashes.
+        \item \textbf{Automate recovery:} Manual intervention extends your Recovery Time Objective (RTO). Let the system heal itself.
     \end{itemize}
-    
-    \vspace{1em}
-    \textbf{Next Session:} Networking, Service Mesh (Istio), and Advanced Deployment.
+\end{frame}
+
+\section{Disaster Scenarios}
+
+\begin{frame}{Scenario 1: The Ransomware Attack}
+    \begin{block}{The Threat}
+        A bad actor gains access to a researcher's IAM credentials. They traverse the AWS account and use KMS to encrypt all EBS volumes and S3 buckets containing 5 years of experimental data, demanding a bitcoin ransom.
+    \end{block}
+
+    \textbf{Student Task:} Multi-Region redundancy won't help here (the malicious encryption would just be replicated to the standby region!). How do you architect for this?
+    \begin{itemize}
+        \item \textbf{Hint:} Discuss \textit{Amazon S3 Object Lock} (Write-Once-Read-Many / WORM).
+        \item \textbf{Hint:} Look into \textit{Cross-Account Backup Vaults} where the primary AWS account literally does not have permissions to delete its own backups.
+        \item \textbf{Hint:} Consider the RPO implications if you only backup once a week.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Scenario 2: The E-Commerce Regional Outage}
+    \begin{block}{The Threat}
+        An e-commerce company making \$100,000 per hour operates entirely out of the \texttt{eu-west-1} (Ireland) region. A severe routing failure causes the entire region to go dark for 6 hours. Their current DR plan is "Backup and Restore," which takes 10 hours to execute. 
+    \end{block}
+
+    \textbf{Student Task:} Calculate the financial impact and propose a new architecture.
+    \begin{itemize}
+        \item \textbf{Hint:} What is the cost of the downtime vs. the cost of running a \textit{Warm Standby} in \texttt{eu-west-2} (London)?
+        \item \textbf{Hint:} How will \textit{Amazon Aurora Global Database} help keep the product catalog synchronized across regions with sub-second latency?
+        \item \textbf{Hint:} How does Route53 handle the DNS failover logic?
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Match Strategy to Business Value:} Do not build an Active/Active multi-region architecture for an internal company blog. Save the budget for mission-critical systems.
+        \item \textbf{Data outlives Compute:} Compute is ephemeral and can be rebuilt via code in minutes. Data loss is permanent. Protect the database first.
+        \item \textbf{Automate Everything:} During a disaster, humans panic, make mistakes, and read documentation poorly. Automation executes calmly and perfectly.
+    \end{itemize}
 \end{frame}
 
 \end{document}

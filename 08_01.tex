@@ -2,10 +2,11 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-
 \usepackage{substr}
+
+% Theme Path Configuration
 \makeatletter
-\def\input@path{{theme/}} % Path to theme folder
+\def\input@path{{theme/}} 
 \makeatother
 
 \usetheme{qmul}
@@ -19,10 +20,10 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Week 1: HPC and SLURM Fundamentals}
-\subtitle{Workload Management and Cluster Basics}
+\title{Session 1: Kubernetes Fundamentals}
+\subtitle{Orchestration on Google Cloud Platform}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -30,10 +31,6 @@
     Queen Mary, University of London
 }
 \date{\today}
-
-%----------------------------------------------------------------------------------------
-%    PRESENTATION SLIDES
-%----------------------------------------------------------------------------------------
 
 \begin{document}
 
@@ -45,284 +42,303 @@
 \end{frame}
 
 % ========================================
-% TABLE OF CONTENTS
+% OVERVIEW
 % ========================================
 \setbeamertemplate{section in toc}{%
   \leavevmode%
   \inserttocsection\par%
 }
-\setbeamertemplate{subsection in toc}{
-  \leavevmode
-  \inserttocsubsection\par}
 
 \begin{frame}{Overview}
     \tableofcontents
 \end{frame}
 
 %------------------------------------------------
-% MAIN CONTENT SECTIONS
-%------------------------------------------------
 
 \begin{frame}{Learning Objectives}
-\begin{block}{Module Learning Objectives}    
-\begin{itemize}
-\item \textbf{C1} - Understand HPC cluster architecture and workload management concepts. 
-\item \textbf{C2} - Understand the architecture of SLURM and its components.
-\item \textbf{C3} - Differentiate between partitions, nodes, and resource allocations. 
-\end{itemize}
-\end{block}
-\begin{block}{Practical Skills}    
-\begin{itemize}
-\item \textbf{P1} - Write and submit basic SLURM batch scripts. 
-\item \textbf{P2} - Monitor job status and manage compute allocations. 
-\item \textbf{P3} - Work with environment modules to manage software versions. 
-\end{itemize}
-\end{block}
+    \begin{block}{Session Objectives}    
+        \begin{itemize}
+            \item \textbf{C1} - Understand Kubernetes architecture and core components.
+            \item \textbf{C2} - Differentiate between Serverless Containers (\textbf{Cloud Run}) and Orchestration (\textbf{GKE}).
+            \item \textbf{C3} - Understand the GCP Shared Responsibility model for K8s.
+        \end{itemize}
+    \end{block}
+    \begin{block}{Practical Skills}    
+        \begin{itemize}
+            \item \textbf{P1} - Deploy a stateless container to \textbf{Google Cloud Run}.
+            \item \textbf{P2} - Connect to a \textbf{GKE Cluster} using the gcloud CLI.
+            \item \textbf{P3} - Manage Pods and Deployments using \texttt{kubectl}.
+        \end{itemize}
+    \end{block}
 \end{frame}
 
 %------------------------------------------------
+\section{Introduction to Orchestration}
 
-\section{Introduction to High-Performance Computing}
-
-\begin{frame}{Introduction to HPC}
+\begin{frame}{The Limits of Docker}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{block}{What is HPC?}
-            HPC clusters are optimized for tightly-coupled scientific computing with high-bandwidth, low-latency interconnects (InfiniBand). 
+        \begin{block}{Docker (Single Host)}
+            Excellent for packaging, but limited in production:
+            \begin{itemize}
+                \item What if the VM fails?
+                \item How do we handle traffic spikes?
+                \item Manual patching is slow.
+            \end{itemize}
         \end{block}
         
         \column{0.5\textwidth}
-        \begin{itemize}
-            \item **Batch-oriented:** Long-running jobs (hours/days). 
-            \item **Throughput:** Emphasis on overall job volume rather than interactivity. 
-            \item **Fair-share:** Scheduling balances competing research groups. 
-        \end{itemize}
-    \end{columns}
-    \vspace{1em}
-    \end{frame}
-
-\begin{frame}{HPC vs. Cloud/Kubernetes}
-    \begin{block}{Fundamental Differences}
-        While Kubernetes manages containerized microservices dynamically, HPC workloads rely on traditional workload managers like SLURM. 
-    \end{block}
-    
-    \begin{itemize}
-        \item **Kubernetes:** Microservices, dynamic scaling, interactive responsiveness. 
-        \item **HPC (SLURM):** Batch jobs, strict resource allocations, exclusive node access. 
-    \end{itemize}
-\end{frame}
-
-\begin{frame}{Cluster Architecture}
-    Typical HPC environments consist of specialized node types:
-    
-    \begin{itemize}
-        \item \textbf{Login Nodes:} For development, compilation, and job submission. 
-        \item \textbf{Compute Nodes:} For execution of workloads. 
-        \item \textbf{Specialized Nodes:} GPU nodes, High-memory nodes. 
-        \item \textbf{Storage:} High-performance file systems (Lustre, GPFS). 
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{SLURM Architecture}
-
-\begin{frame}{What is SLURM?}
-    \begin{block}{Definition}
-        **Simple Linux Utility for Resource Management**
-        \vspace{0.5em}
-        The industry-standard workload manager for modern HPC systems. It allocates resources, tracks usage, and enforces fair-share scheduling. 
-    \end{block}
-\end{frame}
-
-\begin{frame}{SLURM Components}
-    \begin{columns}
-        \column{0.6\textwidth}
-        \begin{itemize}
-            \item \textbf{slurmctld:} Central management daemon on the control node. Schedules jobs and maintains state. 
-            \item \textbf{slurmd:} Daemon running on each compute node. Executes jobs and monitors resources. 
-            \item \textbf{slurmdbd:} Database daemon for accounting and history. 
-        \end{itemize}
-        \column{0.4\textwidth}
-            \end{columns}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Resources and Partitions}
-
-\begin{frame}{Understanding Partitions}
-    Partitions (queues) are logical groupings of nodes with specific constraints. 
-
-    \begin{itemize}
-        \item \textbf{General:} Standard compute nodes. 
-        \item \textbf{GPU:} Nodes equipped with accelerators (Tesla, A100, MI250). 
-        \item \textbf{High-memory:} Nodes with exceptional RAM (512GB+). 
-        \item \textbf{Debug:} Short-duration limits for testing. 
-    \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{Inspecting Resources: sinfo}
-    Use `sinfo` to view partition and node status. 
-
-    \begin{minted}{bash}
-# Show partition and node status
-sinfo
-
-# Show specific partition details
-sinfo -p gpu
-
-# Custom format: nodes, CPUs, memory, features, GPUs
-sinfo -o "%n %c %m %f %G"
-    \end{minted}
-\end{frame}
-
-\begin{frame}{Defining Resources}
-    When submitting jobs, you must explicitly request resources: 
-
-    \begin{itemize}
-        \item \textbf{Nodes (`-N`):} Physical servers required.
-        \item \textbf{Cores (`-n`, `-c`):} CPUs or tasks required.
-        \item \textbf{Memory (`--mem`):} RAM allocation.
-        \item \textbf{Time (`-t`):} Maximum walltime (Job is killed if exceeded).
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Writing Batch Scripts}
-
-\begin{frame}[fragile]{The SLURM Batch Script}
-    A shell script containing `#SBATCH` directives to control resource allocation. 
-
-    \begin{minted}[fontsize=\footnotesize]{bash}
-#!/bin/bash
-#SBATCH --job-name=my_job          # Job name
-#SBATCH --output=output_%j.txt     # Standard output (%j = job ID)
-#SBATCH --partition=general        # Partition name
-#SBATCH --nodes=1                  # Number of nodes
-#SBATCH --cpus-per-task=4          # CPUs per task
-#SBATCH --mem=16G                  # Total memory
-#SBATCH --time=01:00:00            # Time limit (HH:MM:SS)
-
-# Load environment
-module load python/3.10
-
-# Run computation
-./my_program input.txt
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Key Environment Variables}
-    SLURM injects variables into your job environment at runtime. 
-
-    \begin{itemize}
-        \item \texttt{\$SLURM\_JOB\_ID}: Unique job identifier.
-        \item \texttt{\$SLURM\_SUBMIT\_DIR}: Directory where job was submitted.
-        \item \texttt{\$SLURM\_NNODES}: Number of allocated nodes.
-        \item \texttt{\$SLURM\_NTASKS}: Total number of tasks.
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Job Management}
-
-\begin{frame}[fragile]{Submitting and Monitoring}
-    \begin{columns}
-        \column{0.5\textwidth}
-        \textbf{Submission}
-        \begin{minted}{bash}
-# Submit a script
-sbatch my_script.sh
-
-# Interactive allocation
-salloc --nodes=1 --time=30:00
-        \end{minted}
-
-        \column{0.5\textwidth}
-        \textbf{Monitoring} 
-        \begin{minted}{bash}
-# Check queue
-squeue -u $USER
-
-# Estimate start time
-squeue --start
-        \end{minted}
+        \begin{alertblock}{GKE Solution}
+            \textbf{Google Kubernetes Engine} is a managed environment for deploying containerized apps.
+            \begin{itemize}
+                \item \textbf{Self-healing:} Google replaces failed nodes.
+                \item \textbf{Scaling:} Horizontal Pod Autoscaling.
+                \item \textbf{Global LB:} Integrated Google Cloud Load Balancing.
+            \end{itemize}
+        \end{alertblock}
     \end{columns}
 \end{frame}
 
-\begin{frame}[fragile]{Job Control}
+
+%------------------------------------------------
+\section{Getting Started with Kubernetes}
+\begin{frame}[fragile]{Setting up k3s}
+    For a lightweight local setup, we use \textbf{k3s}. It is a highly available, certified Kubernetes distribution designed for low-resource environments.
+
     \begin{minted}{bash}
-# Cancel a specific job
-scancel 12345
+# Install k3s (Linux/macOS via k3d)
+curl -sfL https://get.k3s.io | sh - 
 
-# Cancel all jobs for a user
-scancel -u $USER
+# Check the status of the node
+sudo k3s kubectl get node
 
-# View detailed job info
-scontrol show job 12345
-
-# Hold and Release
-scontrol hold 12345
-scontrol release 12345
+# Note: k3s includes kubectl built-in, or you can use 
+# the standard kubectl by pointing to /etc/rancher/k3s/k3s.yaml
     \end{minted}
-    
 \end{frame}
 
-\begin{frame}[fragile]{Interactive Sessions}
-    For debugging or development, use `srun` to get a shell on a compute node. 
+\begin{frame}[fragile]{The \texttt{kubectl} CLI}
+    \texttt{kubectl} (pronounced "cube-cuttle" or "cube-control") is your remote control for the cluster.
 
     \begin{minted}{bash}
-# Request interactive shell
-srun --nodes=1 --ntasks=4 --time=00:30:00 --pty bash
+# View nodes in the cluster
+kubectl get nodes
+
+# View running pods (containers)
+kubectl get pods
+
+# Get detailed info about the cluster
+kubectl cluster-info
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Your First Deployment}
+    \begin{minted}{bash}
+# Create a deployment running the NGINX image
+kubectl create deployment my-web --image=nginx
+
+# Verify it is running
+kubectl get pods
+# NAME                      READY   STATUS    RESTARTS   AGE
+# my-web-657c8d9876-abcde   1/1     Running   0          15s
     \end{minted}
 
-    \begin{alertblock}{Warning}
-        Do not run heavy computations on the Login Node. Always request a compute node via `srun` or `sbatch`. 
+    \begin{alertblock}{Note}
+        Kubernetes downloaded the image and started the container for you automatically.
     \end{alertblock}
 \end{frame}
 
-%------------------------------------------------
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Orchestration} is needed for scaling and healing applications.
+        \item \textbf{Control Plane} manages the cluster; \textbf{Workers} run the apps.
+        \item \textbf{Cloud Run / ACI} are great alternatives for simple workloads.
+        \item \textbf{kubectl} is the primary tool for interacting with K8s.
+    \end{itemize}
+    \vspace{1em}
+    \textbf{Next Session:} Workload Management (Pods, Deployments) and Managed K8s Services.
+\end{frame}
 
-\section{The Module System}
 
-\begin{frame}[fragile]{Environment Modules}
-    HPC clusters use modules to manage multiple software versions without conflicts. 
+\section{Kubernetes Architecture}
 
-    \begin{minted}{bash}
-# List available software
-module avail
+\begin{frame}{}
+    \Large \centering Section 2: Kubernetes Architecture
+\end{frame}
 
-# Load a specific version
-module load gcc/11.2.0
-module load python/3.10
 
-# List currently loaded modules
-module list
+\begin{frame}{The Cluster}
+    A Kubernetes cluster consists of two main types of resources:
 
-# Unload modules
-module purge
-    \end{minted}
+    \begin{block}{1. The Control Plane (Master)}
+        The brain of the cluster. It makes global decisions (e.g., scheduling) and detects/responds to cluster events.
+    \end{block}
+
+    \begin{block}{2. Worker Nodes}
+        The machines (VMs or physical servers) that run your applications (containers).
+    \end{block}
+\end{frame}
+
+\begin{frame}{Control Plane Components}
+    \begin{itemize}
+        \item \textbf{API Server (kube-apiserver):} The frontend for the K8s control plane. All tools (kubectl, UI) talk to this.
+        \item \textbf{etcd:} Consistent, high-availability key-value store for all cluster data (the "database" of K8s).
+        \item \textbf{Scheduler (kube-scheduler):} Watches for new Pods and assigns them to nodes based on resources.
+        \item \textbf{Controller Manager:} Runs controller processes (e.g., Node Controller, Replication Controller).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Worker Node Components}
+    \begin{itemize}
+        \item \textbf{Kubelet:} An agent that runs on each node. It ensures containers are running in a Pod.
+        \item \textbf{Kube-proxy:} Maintains network rules on nodes; allows network communication to your Pods.
+        \item \textbf{Container Runtime:} The software responsible for running containers (e.g., Docker, containerd).
+    \end{itemize}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Hands-on Lab}
+\section{Setting Up}
 
-\begin{frame}{Lab: First SLURM Job}
-    \begin{block}{Goal}
-        Create and run a batch job that performs a simple calculation. 
-    \end{block}
+\begin{frame}{}
+    \Large \centering Section 3: Setting Up Kubernetes
+\end{frame}
+
+\begin{frame}{Local vs. Cloud}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Local: Minikube}
+            Runs a single-node K8s cluster inside a VM on your laptop. Great for learning.
+            \texttt{minikube start}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Cloud: Managed K8s}
+            Production-grade clusters managed by cloud providers.
+            \begin{itemize}
+                \item \textbf{AWS EKS}
+                \item \textbf{Azure AKS}
+                \item \textbf{Google GKE}
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+%------------------------------------------------
+\section{Deployment Options on GCP}
+
+\begin{frame}[fragile]{Option 1: Google Cloud Run (Serverless)}
+    Best for simple web apps or microservices that scale to zero.
     
-    \begin{enumerate}
-        \item Connect to the cluster via SSH.
-        \item Create a file `job.sh` with `#SBATCH` directives.
-        \item Request 1 node, 1 CPU, and 10 minutes of time.
-        \item Command: `echo "Hello from node $(hostname)"`.
-        \item Submit with `sbatch job.sh`.
-        \item Check status with `squeue` and inspect the output file.
-    \end{enumerate}
+    \begin{minted}{bash}
+# Build and deploy in one command
+gcloud run deploy web-app \
+  --source . \
+  --region us-central1 \
+  --allow-unauthenticated
+    \end{minted}
+
+    \begin{block}{Key Benefit}
+        You only pay when the container is processing requests. No cluster management required.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Option 2: Google Kubernetes Engine (Orchestration)}
+    Best for complex, multi-container applications with specific networking or storage needs.
+
+    \begin{itemize}
+        \item \textbf{GKE Autopilot:} Google manages the nodes, scaling, and security. You pay per Pod.
+        \item \textbf{GKE Standard:} You manage the node pools (VMs). More control over hardware (e.g., GPUs).
+    \end{itemize}
+    \textit{We will focus on GKE for the remainder of this course.}
+\end{frame}
+
+%------------------------------------------------
+\section{Kubernetes Architecture}
+
+\begin{frame}{The Control Plane vs. Worker Nodes}
+    \begin{block}{The Control Plane (Managed by Google)}
+        The "Brain." Includes the \textbf{API Server}, \textbf{etcd} (database), and \textbf{Scheduler}. On GKE, Google manages this for high availability.
+    \end{block}
+
+    \begin{block}{Worker Nodes (Your Compute)}
+        The "Muscle." The Compute Engine VMs where your containers run.
+        \begin{itemize}
+            \item \textbf{Kubelet:} Ensures containers in a Pod are running.
+            \item \textbf{Kube-proxy:} Handles networking and Load Balancing.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+\section{Working with GKE}
+
+\begin{frame}[fragile]{Connecting to GKE}
+    To manage GKE with \texttt{kubectl}, you must first get credentials from GCP.
+
+    \begin{minted}{bash}
+# Authenticate kubectl with your GKE cluster
+gcloud container clusters get-credentials CLUSTER_NAME \
+    --region REGION_NAME \
+    --project PROJECT_ID
+
+# Verify connection
+kubectl get nodes
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Core Object: The Pod}
+    The smallest unit in K8s. It represents a running process in your cluster.
+
+    \begin{minted}{bash}
+# Run a single pod (for testing)
+kubectl run nginx-test --image=nginx
+
+# List pods
+kubectl get pods -w
+    \end{minted}
+    \begin{alertblock}{Warning}
+        Never deploy raw Pods in production. If a raw Pod dies, it stays dead!
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Managed Workloads: Deployments}
+    Deployments provide declarative updates for Pods.
+
+    \begin{minted}{bash}
+# Create a deployment with 3 replicas
+kubectl create deployment gcp-web --image=nginx
+kubectl scale deployment gcp-web --replicas=3
+
+# View the status
+kubectl rollout status deployment/gcp-web
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Exposing to the Internet}
+    In GKE, type \texttt{LoadBalancer} creates a real Google Cloud Load Balancer with a public IP.
+
+    \begin{minted}{bash}
+# Create a Service for the deployment
+kubectl expose deployment gcp-web --port=80 --type=LoadBalancer
+
+# Watch until EXTERNAL-IP is provisioned
+kubectl get svc -w
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+\section{Hands-on Exercise}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{Cloud Run} is for serverless containers; \textbf{GKE} is for full orchestration.
+        \item \textbf{GKE Autopilot} reduces operational overhead significantly.
+        \item \textbf{kubectl} is the standard tool, but requires \texttt{gcloud} to connect.
+        \item \textbf{Deployments} ensure your app stays running across multiple nodes.
+    \end{itemize}
+    \vspace{1em}
+
 \end{frame}
 
 \end{document}

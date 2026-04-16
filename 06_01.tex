@@ -20,10 +20,10 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 6: CI/CD \& Security}
+\title{Continuous Integration/Continuous Delivery \& Docker}
 \subtitle{Automating and Hardening Docker Workflows}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -106,31 +106,91 @@
 
 \begin{frame}[fragile]{GitHub Actions Example}
     Create \texttt{.github/workflows/docker.yml}:
-
     \begin{minted}{yaml}
 name: Docker Build & Push
-
 on:
   push:
     branches: [ "main" ]
+    \end{minted}
+The above is a \emph{trigger} that sets the following code to run on any push to the 'main' branch.
+\end{frame}
 
+\begin{frame}[fragile]{GitHub Actions Example}
+    Docker build jobs
+    \begin{minted}{yaml}
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v3
-    
     - name: Login to Docker Hub
       uses: docker/login-action@v2
       with:
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
-    
     - name: Build and push
       uses: docker/build-push-action@v4
       with:
         push: true
         tags: myuser/myapp:latest, myuser/myapp:${{ github.sha }}
+    \end{minted}
+\end{frame}
+\begin{frame}[fragile]{GitHub Actions: Security Scanning}
+    Don't just push images—verify them. Use \textbf{Docker Scout} to find vulnerabilities (CVEs) during the CI process.
+
+    \begin{minted}{yaml}
+    - name: Build image for local scan
+      uses: docker/build-push-action@v4
+      with:
+        load: true # Loads into Docker engine rather than pushing
+        tags: myapp:test
+
+    - name: Docker Scout Scan
+      uses: docker/scout-action@v1
+      with:
+        command: quickview, cves
+        image: myapp:test
+        only-fixed: true
+        exit-code: true # Fails the build if vulnerabilities found
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{GitHub Actions: Multi-Platform Builds}
+    Modern infrastructure often uses mixed architectures (x86 and ARM). Use \textbf{QEMU} and \textbf{Buildx} to build for both simultaneously.
+
+    \begin{minted}{yaml}
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v2
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    - name: Build and push multi-platform
+      uses: docker/build-push-action@v4
+      with:
+        push: true
+        platforms: linux/amd64,linux/arm64
+        tags: myuser/myapp:latest
+    \end{minted}
+    \textit{Note: This creates a single "Manifest List" in Docker Hub that automatically serves the right version to the user.}
+\end{frame}
+
+\begin{frame}[fragile]{GitHub Actions: PR-Specific Tags}
+    Use \texttt{metadata-action} to automate complex tagging.
+    \begin{minted}{yaml}
+    - name: Extract Metadata
+      id: meta
+      uses: docker/metadata-action@v4
+      with:
+        images: myuser/myapp
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=semver,pattern={{version}}
+    - name: Build and push
+      uses: docker/build-push-action@v4
+      with:
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
     \end{minted}
 \end{frame}
 
@@ -281,8 +341,8 @@ HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
 
 %------------------------------------------------
 
-\begin{frame}{Course Conclusion}
-    \textbf{You have graduated from Docker Fundamentals!}
+\begin{frame}{Conclusions}
+    \textbf{You should now have an idea of how Docker works!}
     
     \vspace{1em}
     \begin{itemize}

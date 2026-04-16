@@ -2,11 +2,10 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-\usepackage{substr}
 
-% Theme Path Configuration
+\usepackage{substr}
 \makeatletter
-\def\input@path{{theme/}} 
+\def\input@path{{theme/}} % Ensure theme files are in this directory
 \makeatother
 
 \usetheme{qmul}
@@ -15,464 +14,291 @@
 \usepackage{minted}
 \usepackage{setspace}
 \usepackage{color}
-\usepackage{pifont}
 
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 1: Kubernetes Fundamentals}
-\subtitle{From Docker to Orchestration}
-
-\author{Cloud Beamer}
-
-\institute
-{
-    School of Physical and Chemical Sciences \\
-    Queen Mary, University of London
-}
+\title{The Well-Architected Framework}
+\subtitle{Building Better Cloud Infrastructure}
+\author{Alex Cline}
+\institute{School of Physical and Chemical Sciences \\ Queen Mary, University of London}
 \date{\today}
-
-%----------------------------------------------------------------------------------------
-%    PRESENTATION SLIDES
-%----------------------------------------------------------------------------------------
 
 \begin{document}
 
-% ========================================
 % TITLE SLIDE
-% ========================================
 \begin{frame}
     \titlepage
 \end{frame}
 
-% ========================================
 % OVERVIEW
-% ========================================
-\setbeamertemplate{section in toc}{%
-  \leavevmode%
-  \inserttocsection\par%
-}
-\setbeamertemplate{subsection in toc}{
-  \leavevmode
-  \inserttocsubsection\par}
-
 \begin{frame}{Overview}
     \tableofcontents
 \end{frame}
 
-%------------------------------------------------
-
+% LEARNING OBJECTIVES
 \begin{frame}{Learning Objectives}
     \begin{block}{Session Objectives}    
         \begin{itemize}
-            \item \textbf{C1} - Understand Kubernetes architecture and core concepts.
-            \item \textbf{C2} - Differentiate between simple cloud containers (Cloud Run/ACI) and Kubernetes.
-            \item \textbf{C3} - Understand the role of the Control Plane and Worker Nodes.
+            \item \textbf{C1} - Define the purpose of the Well-Architected Framework.
+            \item \textbf{C2} - Identify the six pillars of a well-architected workload.
+            \item \textbf{C3} - Explore Operational Excellence in a Business Context
         \end{itemize}
     \end{block}
-    \begin{block}{Practical Skills}    
+\end{frame}
+
+\section{Introduction to the Framework}
+
+\begin{frame}{What is the Well-Architected Framework?}
+    \begin{block}{Definition}
+        A set of guideposts developed by AWS to help cloud architects build secure, high-performing, resilient, and efficient infrastructure for their applications.
+    \end{block}
+    
+    \begin{itemize}
+        \item Based on over a decade of AWS solutions architecture experience.
+        \item Provides a consistent set of \textbf{best practices}.
+        \item Uses a structured approach to compare your architecture against AWS standards.
+    \end{itemize}
+\end{frame}
+
+\section{The Six Pillars}
+
+\begin{frame}{The Six Pillars of Well-Architected}
+        \begin{columns}
+        \column{0.5\textwidth}
+        \begin{enumerate}
+            \item \textbf{Operational Excellence}
+            \item \textbf{Security}
+            \item \textbf{Reliability}
+        \end{enumerate}
+        \column{0.5\textwidth}
+        \begin{enumerate}
+            \setcounter{enumi}{3}
+            \item \textbf{Performance Efficiency}
+            \item \textbf{Cost Optimization}
+            \item \textbf{Sustainability}
+        \end{enumerate}
+    \end{columns}
+    \vspace{1em}
+    \begin{alertblock}{Design Tip}
+        Architecture is often about trade-offs (e.g., increasing Reliability might increase Cost). The framework helps you make those choices intentionally.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Pillars 1-3: Operations, Security, Reliability}
+    \begin{block}{Operational Excellence}
+        Focuses on running and monitoring systems, and continually improving processes (e.g., Infrastructure as Code).
+    \end{block}
+    \begin{block}{Security}
+        Focuses on protecting information and systems. Key topics: Data encryption, Identity and Access Management (IAM).
+    \end{block}
+    \begin{block}{Reliability}
+        Ensuring a workload performs its intended function correctly and consistently (e.g., Multi-AZ deployments, automatic recovery).
+    \end{block}
+\end{frame}
+
+\begin{frame}{Pillars 4-6: Efficiency, Cost, Sustainability}
+    \begin{block}{Performance Efficiency}
+        Using computing resources efficiently as demand changes and technologies evolve (e.g., Serverless vs. EC2).
+    \end{block}
+    \begin{block}{Cost Optimization}
+        Avoiding unnecessary costs. Measuring efficiency and using the right resources at the right price point.
+    \end{block}
+    \begin{block}{Sustainability}
+        Focuses on environmental impacts—minimizing the energy required to run your workloads.
+    \end{block}
+\end{frame}
+
+\section{The Review Process}
+
+\begin{frame}{The Well-Architected Review}
+    \begin{itemize}
+        \item \textbf{Not an Audit:} It is a constructive conversation about architectural decisions.
+        \item \textbf{The Tool:} The \textit{AWS Well-Architected Tool} in the AWS Management Console provides a series of questions.
+        \item \textbf{Output:} A list of "High Risk Issues" (HRIs) and "Medium Risk Issues" (MRIs) with an improvement plan.
+    \end{itemize}
+    
+    \begin{alertblock}{Action}
+        Perform a review periodically, especially after significant architectural changes or product launches.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item The Framework is a \textbf{mechanism} for continuous improvement.
+        \item It helps move away from "guessing" and toward \textbf{data-driven architecture}.
+        \item Every cloud professional should be familiar with the five/six pillars.
+    \end{itemize}
+    
+\end{frame}
+
+
+\section{Pillar 1: Operational Excellence}
+
+\begin{frame}{What is Operational Excellence?}
+    \begin{block}{Core Focus}
+        Running and monitoring systems to deliver business value, and continually improving processes and procedures.
+    \end{block}
+    
+    \begin{itemize}
+        \item Move away from manual operations toward \textbf{Automation and Code}.
+        \item Operational excellence is not a destination, but a cycle of continuous improvement.
+        \item Focuses on the "how" of running a workload effectively.
+    \end{itemize}
+\end{frame}
+
+% --- SLIDE 2: DESIGN PRINCIPLES ---
+\begin{frame}{Key Design Principles}
+    \begin{itemize}
+        \item \textbf{Perform operations as code:} Define networks, servers, and databases via config files (e.g., Terraform) to limit human error.
+        \item \textbf{Frequent, small, reversible changes:} Update components in small increments to reduce risk.
+        \item \textbf{Refine procedures often:} Evolve your operations as you learn from the workload.
+        \item \textbf{Anticipate failure:} Use "post-mortems" to find root causes and prevent recurrence.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Operational Excellence in Practice}
+    \begin{alertblock}{Core Philosophy}
+        Run, monitor, and improve systems through \textbf{automation} and \textbf{feedback loops}.
+    \end{alertblock}
+
+    \begin{columns}
+        \column{0.3\textwidth}
+        \textbf{Scientific Research}
         \begin{itemize}
-            \item \textbf{P1} - Deploy containers to AWS Elastic Beanstalk or Azure ACI.
-            \item \textbf{P2} - Set up a local Kubernetes cluster (Minikube) or Managed (EKS/AKS).
-            \item \textbf{P3} - Execute fundamental \texttt{kubectl} commands.
+            \item Reproducible environments (Singularity/Docker).
+            \item Automated job scheduling (SLURM).
         \end{itemize}
+        
+        \column{0.3\textwidth}
+        \textbf{AI \& Machine Learning}
+        \begin{itemize}
+            \item MLOps pipelines for retraining.
+            \item GPU efficiency monitoring.
+        \end{itemize}
+
+         \column{0.3\textwidth}
+        \textbf{Business Context}
+        \begin{itemize}
+            \item CI/CD Pipelines
+            \item Infrastructure as Code Audits
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+% --- SLIDE 1: PHILOSOPHY & DESIGN PRINCIPLES ---
+\begin{frame}{Pillar 1: Operational Excellence}
+    \begin{block}{Core Philosophy}
+        Focuses on running and monitoring systems to deliver business value, and continually improving processes and procedures.
     \end{block}
+
+    \begin{itemize}
+        \item \textbf{Operations as Code:} Define all infrastructure (networks, servers, databases) using configuration files like Terraform to limit human error.
+        \item \textbf{Frequent, Small, Reversible Changes:} Design workloads so components can be updated regularly in small increments.
+        \item \textbf{Refine Procedures Often:} Evolve procedures as you learn from running the workload.
+        \item \textbf{Anticipate Failure:} Perform "post-mortems" on failures to prevent recurrence.
+    \end{itemize}
 \end{frame}
 
-%------------------------------------------------
+% --- SLIDE 1: PHILOSOPHY & DESIGN PRINCIPLES ---
+\begin{frame}{Pillar 1: Operational Excellence}
+    \begin{block}{Core Philosophy}
+        Focuses on running and monitoring systems to deliver business value, and continually improving processes and procedures.
+    \end{block}
 
-\section{Introduction to Orchestration}
-
-\begin{frame}{}
-    \Large \centering Section 1: Introduction to Orchestration
+    \begin{itemize}
+        \item \textbf{Operations as Code:} Define all infrastructure (networks, servers, databases) using configuration files like Terraform to limit human error.
+        \item \textbf{Frequent, Small, Reversible Changes:} Design workloads so components can be updated regularly in small increments.
+        \item \textbf{Refine Procedures Often:} Evolve procedures as you learn from running the workload.
+        \item \textbf{Anticipate Failure:} Perform "post-mortems" on failures to understand the root cause and prevent recurrence.
+    \end{itemize}
 \end{frame}
 
-\begin{frame}{Why Orchestration?}
+% --- SLIDE 2: AI & SCIENTIFIC RESEARCH ---
+\begin{frame}{Operational Excellence: AI and Research}
     \begin{columns}
         \column{0.5\textwidth}
-        \begin{block}{The Docker Problem}
-            Docker manages containers on a \textbf{single host}.
-            What happens if:
+        \begin{block}{AI \& Machine Learning}
+            \textbf{MLOps Focus:}
             \begin{itemize}
-                \item That host fails?
-                \item You need to scale to 100 containers?
-                \item You need to update without downtime?
+                \item \textbf{Automated Retraining:} Trigger rebuilds when data drifts or performance drops.
+                \item \textbf{GPU Monitoring:} Track memory efficiency to optimize expensive compute resources.
+                \item \textbf{Version Control:} Track datasets alongside code for reproducibility.
             \end{itemize}
         \end{block}
-        
+
         \column{0.5\textwidth}
-        \begin{block}{The Kubernetes Solution}
-            Kubernetes (K8s) abstracts away the hardware.
+        \begin{block}{Scientific Research}
+            \textbf{Reproducibility Focus:}
             \begin{itemize}
-                \item \textbf{Self-healing:} Restarts failed containers.
-                \item \textbf{Auto-scaling:} Adds replicas based on load.
-                \item \textbf{Load Balancing:} Distributes traffic.
+                \item \textbf{Job Orchestration:} Use SLURM for fair and efficient resource allocation.
+                \item \textbf{Standardization:} Use Containers (Docker/Singularity) for consistent results.
+                \item \textbf{Provenance:} Log metadata for a verifiable research trail.
             \end{itemize}
         \end{block}
     \end{columns}
 \end{frame}
-\section{Why Orchestration?}
 
-\begin{frame}{The Limits of Docker}
-    \begin{columns}
-        \column{0.5\textwidth}
-        \begin{block}{Docker (Single Host)}
-            Docker is excellent for packaging and running containers on a \textit{single} machine.
-            \vspace{0.5em}
-            
-            \textbf{But what happens in production?}
-            \begin{itemize}
-                \item What if the host fails?
-                \item How do we scale across 100 servers?
-                \item How do different containers find each other?
-            \end{itemize}
-        \end{block}
-        
-        \column{0.5\textwidth}
-        \begin{alertblock}{Kubernetes (K8s) Solution}
-            Kubernetes is an \textbf{orchestrator}. It manages the lifecycle of containers across a \textit{cluster} of machines.
-            \vspace{0.5em}
-            
-            It handles:
-            \begin{itemize}
-                \item \textbf{Self-healing:} Restarts failed containers.
-                \item \textbf{Scaling:} Adds more replicas on demand.
-                \item \textbf{Load Balancing:} Distributes traffic.
-            \end{itemize}
-        \end{alertblock}
-    \end{columns}
-\end{frame}
-
-%------------------------------------------------
-\section{Kubernetes Architecture}
-
-\begin{frame}{Cluster Architecture: The 10,000 Foot View}
-    A Kubernetes cluster consists of two main types of servers (nodes):
-
-    \begin{block}{1. The Control Plane (Master)}
-        The "Brain" of the operation. It makes decisions (scheduling), stores state, and manages the cluster.
+% --- SLIDE 3: BUSINESS AGILITY ---
+\begin{frame}{Operational Excellence: Business Context}
+    \begin{block}{Business Agility and Reliability}
+        Focus on User Experience and rapid, reliable delivery.
     \end{block}
 
-    \begin{block}{2. Worker Nodes}
-        The "Muscle". These are the servers where your actual applications (containers) run.
-    \end{block}
-\end{frame}
-
-\begin{frame}{Control Plane Components}
     \begin{itemize}
-        \item \textbf{API Server:} The front door. All commands (kubectl) go here.
-        \item \textbf{etcd:} The database. Stores the state of the cluster (what is running where).
-        \item \textbf{Scheduler:} Decides which node a new container should run on (based on CPU/RAM availability).
-        \item \textbf{Controller Manager:} Monitors the cluster and attempts to fix issues (e.g., if a node goes down).
+        \item \textbf{Deployment Strategies:} Use Canary or Blue-Green for "zero-downtime" rollbacks.
+        \item \textbf{Centralized Logging:} Push microservice logs to tools like Grafana or Fluentd for real-time debugging.
+        \item \textbf{Auto-scaling:} Configure Horizontal Pod Autoscalers (HPA) to handle traffic spikes automatically.
     \end{itemize}
-\end{frame}
-
-\begin{frame}{Worker Node Components}
-    \begin{itemize}
-        \item \textbf{Kubelet:} The agent. It talks to the Control Plane and ensures the containers defined are actually running on this machine.
-        \item \textbf{Kube-proxy:} Handles networking rules (allows traffic to reach your containers).
-        \item \textbf{Container Runtime:} The software that actually runs the container (usually Docker or containerd).
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-\section{Cloud Containers (No Ops)}
-
-\begin{frame}{Deployment Option 1: Managed Cloud Containers}
-    Before building complex K8s clusters, major clouds offer "Serverless Container" options. 
-    \vspace{0.5em}
     
-    \textbf{Use Case:} You have a single container (like a web app) and just want it online immediately.
-
-    \begin{itemize}
-        \item \textbf{AWS Elastic Beanstalk / App Runner}
-        \item \textbf{Google Cloud Run}
-        \item \textbf{Azure Container Instances (ACI)}
-    \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{Example: Google Cloud Run}
-    Deploying a container image directly to a URL with auto-scaling (including scaling to zero to save money).
-
-    \begin{minted}{bash}
-# Deploy image directly from registry
-gcloud run deploy my-web-app \
-  --image gcr.io/my-project/my-image:latest \
-  --region us-central1 \
-  --allow-unauthenticated
-    \end{minted}
-
-    \begin{block}{Result}
-        Google provisions the infrastructure, HTTPS URL, and load balancing instantly. No K8s YAML required.
-    \end{block}
-\end{frame}
-
-\begin{frame}[fragile]{Example: Azure Container Instances (ACI)}
-    \begin{minted}{bash}
-# Create a container instance with 1 CPU and 1.5GB RAM
-az container create \
-  --resource-group myResourceGroup \
-  --name mycontainer \
-  --image nginx:latest \
-  --dns-name-label my-unique-app \
-  --ports 80
-    \end{minted}
-
-    \textit{This is excellent for short-lived tasks or simple APIs.}
-\end{frame}
-
-%------------------------------------------------
-\section{Getting Started with Kubernetes}
-
-\begin{frame}[fragile]{Setting up Minikube}
-    For learning, we use \textbf{Minikube}. It creates a single-node cluster (Control Plane + Worker) inside a Virtual Machine or Docker container on your laptop.
-
-    \begin{minted}{bash}
-# Start the local cluster
-minikube start
-
-# Check status
-minikube status
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{The \texttt{kubectl} CLI}
-    \texttt{kubectl} (pronounced "cube-cuttle" or "cube-control") is your remote control for the cluster.
-
-    \begin{minted}{bash}
-# View nodes in the cluster
-kubectl get nodes
-
-# View running pods (containers)
-kubectl get pods
-
-# Get detailed info about the cluster
-kubectl cluster-info
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Your First Deployment}
-    \begin{minted}{bash}
-# Create a deployment running the NGINX image
-kubectl create deployment my-web --image=nginx
-
-# Verify it is running
-kubectl get pods
-# NAME                      READY   STATUS    RESTARTS   AGE
-# my-web-657c8d9876-abcde   1/1     Running   0          15s
-    \end{minted}
-
-    \begin{alertblock}{Note}
-        Kubernetes downloaded the image and started the container for you automatically.
+    \begin{alertblock}{Key Benefit}
+        Moving from manual operations toward automation reduces the risk of human error and increases deployment frequency.
     \end{alertblock}
 \end{frame}
 
-\begin{frame}{Summary}
-    \begin{itemize}
-        \item \textbf{Orchestration} is needed for scaling and healing applications.
-        \item \textbf{Control Plane} manages the cluster; \textbf{Workers} run the apps.
-        \item \textbf{Cloud Run / ACI} are great alternatives for simple workloads.
-        \item \textbf{kubectl} is the primary tool for interacting with K8s.
-    \end{itemize}
-    \vspace{1em}
-    \textbf{Next Session:} Workload Management (Pods, Deployments) and Managed K8s Services.
-\end{frame}
-\begin{frame}{Cloud Containers (The "Easy" Way)}
-    Before using K8s, consider simpler managed services:
-    
-    \begin{itemize}
-        \item \textbf{AWS Elastic Beanstalk:} Handles provisioning, load balancing, and scaling for Docker apps automatically.
-        \item \textbf{Google Cloud Run:} Serverless container execution; scales to zero when idle.
-        \item \textbf{Azure Container Instances (ACI):} Fastest way to run a container on Azure without managing servers.
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Kubernetes Architecture}
-
-\begin{frame}{}
-    \Large \centering Section 2: Kubernetes Architecture
-\end{frame}
-
-
-\begin{frame}{The Cluster}
-    A Kubernetes cluster consists of two main types of resources:
-
-    \begin{block}{1. The Control Plane (Master)}
-        The brain of the cluster. It makes global decisions (e.g., scheduling) and detects/responds to cluster events.
+% --- SCENARIO 1: THE AI STARTUP OVERSPEND ---
+\begin{frame}{Scenario 1: The AI "GPU Crunch"}
+    \begin{block}{The Problem}
+        A startup is developing a computer vision model. Their AWS bill has tripled because their training instances (p4d.24xlarge) are running 24/7, even when no active training is happening. Furthermore, when they update the model, they manually copy the weights to their production servers, leading to version mismatch errors.
     \end{block}
 
-    \begin{block}{2. Worker Nodes}
-        The machines (VMs or physical servers) that run your applications (containers).
-    \end{block}
-\end{frame}
+    \textbf{Student Task:} 
+    Identify which Operational Excellence principles are being violated and suggest a solution.
 
-\begin{frame}{Control Plane Components}
     \begin{itemize}
-        \item \textbf{API Server (kube-apiserver):} The frontend for the K8s control plane. All tools (kubectl, UI) talk to this.
-        \item \textbf{etcd:} Consistent, high-availability key-value store for all cluster data (the "database" of K8s).
-        \item \textbf{Scheduler (kube-scheduler):} Watches for new Pods and assigns them to nodes based on resources.
-        \item \textbf{Controller Manager:} Runs controller processes (e.g., Node Controller, Replication Controller).
+        \item \textbf{Hint:} Think about \textit{MLOps} pipelines and \textit{GPU monitoring}.
+        \item \textbf{Hint:} How could \textit{Infrastructure as Code} (Terraform) help manage instance lifecycles?
     \end{itemize}
 \end{frame}
 
-\begin{frame}{Worker Node Components}
-    \begin{itemize}
-        \item \textbf{Kubelet:} An agent that runs on each node. It ensures containers are running in a Pod.
-        \item \textbf{Kube-proxy:} Maintains network rules on nodes; allows network communication to your Pods.
-        \item \textbf{Container Runtime:} The software responsible for running containers (e.g., Docker, containerd).
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Setting Up}
-
-\begin{frame}{}
-    \Large \centering Section 3: Setting Up Kubernetes
-\end{frame}
-
-\begin{frame}{Local vs. Cloud}
-    \begin{columns}
-        \column{0.5\textwidth}
-        \begin{block}{Local: Minikube}
-            Runs a single-node K8s cluster inside a VM on your laptop. Great for learning.
-            \texttt{minikube start}
-        \end{block}
-        
-        \column{0.5\textwidth}
-        \begin{block}{Cloud: Managed K8s}
-            Production-grade clusters managed by cloud providers.
-            \begin{itemize}
-                \item \textbf{AWS EKS}
-                \item \textbf{Azure AKS}
-                \item \textbf{Google GKE}
-            \end{itemize}
-        \end{block}
-    \end{columns}
-\end{frame}
-
-\begin{frame}[fragile]{Interaction: kubectl}
-    \texttt{kubectl} is the command-line tool for communicating with the K8s API server.
-
-    \begin{minted}{bash}
-# Check cluster status
-kubectl cluster-info
-
-# View nodes in the cluster
-kubectl get nodes
-
-# View all running resources in default namespace
-kubectl get all
-    \end{minted}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Core Concepts: Pods & Deployments}
-
-\begin{frame}{}
-    \Large \centering Section 4: Pods and Deployments
-\end{frame}
-
-\begin{frame}{The Pod}
-    
-    \begin{alertblock}{Definition}
-        The \textbf{Pod} is the smallest deployable unit in Kubernetes.
-    \end{alertblock}
-    
-    \begin{itemize}
-        \item A Pod wraps one or more containers (usually just one).
-        \item Containers in a Pod share storage and network (IP address).
-        \item Pods are \textbf{ephemeral}: If they die, they are not resurrected; they are replaced.
-    \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{Creating a Deployment}
-    We rarely create Pods directly. We use \textbf{Deployments} to manage replicas of Pods.
-
-    \begin{minted}{bash}
-# Imperative creation
-kubectl create deployment webapp --image=nginx --replicas=3
-
-# Verify deployment
-kubectl get deployments
-# Output: webapp   3/3   3            3           15s
-
-# Verify Pods
-kubectl get pods
-# Output: webapp-7d5d.. webapp-7d5d.. webapp-7d5d..
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Exposing Applications (Services)}
-    Pods have dynamic IPs that change. \textbf{Services} provide a stable IP/DNS name.
-
-    \begin{minted}{bash}
-# Expose the deployment on port 80
-kubectl expose deployment webapp --port=80 --type=LoadBalancer
-
-# Get the external IP (if on cloud)
-kubectl get services
-    \end{minted}
-    
-    \begin{itemize}
-        \item \textbf{ClusterIP:} Internal only (default).
-        \item \textbf{NodePort:} Opens a port on every node.
-        \item \textbf{LoadBalancer:} Provisions a cloud load balancer.
-    \end{itemize}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Hands-on Exercise}
-
-\begin{frame}{}
-    \Large \centering Section 5: Hands-on Exercise
-\end{frame}
-
-\begin{frame}{Activity: From Docker to K8s}
-    \begin{block}{Goal}
-        Deploy an Nginx web server to a Kubernetes cluster and access it.
+% --- SCENARIO 2: THE "LOCKED" RESEARCH DATA ---
+\begin{frame}{Scenario 2: The Non-Reproducible Simulation}
+    \begin{block}{The Problem}
+        A research group published a paper based on a climate simulation run on an HPC cluster. A peer reviewer tries to replicate the results using the same code but gets different values. The original student left the university, and nobody knows which version of the Linux kernel or which specific math libraries (OpenBLAS vs. MKL) were loaded in the environment.
     \end{block}
 
-    \textbf{Steps:}
-    \begin{enumerate}
-        \item Start Minikube or connect to a Cloud Cluster.
-        \item Create a Deployment using the \texttt{nginx} image.
-        \item Scale the deployment to 3 replicas.
-        \item Expose the deployment as a Service.
-        \item Access the application via the Service IP.
-    \end{enumerate}
-\end{frame}
+    \textbf{Student Task:} 
+    How would you re-architect this workflow to ensure \textit{Standardization} and \textit{Data Provenance}?
 
-\begin{frame}[fragile]{Troubleshooting Commands}
-    \begin{minted}{bash}
-# If a Pod is crashing, check logs
-kubectl logs <pod-name>
-
-# If a Pod is Pending, check description (events)
-kubectl describe pod <pod-name>
-
-# Execute a command inside the Pod
-kubectl exec -it <pod-name> -- bash
-    \end{minted}
-\end{frame}
-
-%------------------------------------------------
-
-\begin{frame}{Summary}
     \begin{itemize}
-        \item \textbf{Kubernetes} orchestrates containers across a cluster of nodes.
-        \item \textbf{Control Plane} manages the state; \textbf{Worker Nodes} run the workloads.
-        \item \textbf{Pods} are the atomic unit; \textbf{Deployments} manage Pods.
-        \item \textbf{Services} provide stable networking to access Pods.
-        \item \textbf{kubectl} is your primary tool for interaction.
+        \item \textbf{Hint:} Consider the role of \textit{Containers} (Docker/Singularity)
+        \item \textbf{Hint:} How can \textit{SLURM} batch scripts be used to document environment variables? 
     \end{itemize}
-    
-    \vspace{1em}
-    \textbf{Next Session:} Workload Management (StatefulSets, Ingress, and Config).
+\end{frame}
+
+% --- SCENARIO 3: THE BLACK FRIDAY COLLAPSE ---
+\begin{frame}{Scenario 3: The Business "Manual Patch"}
+    \begin{block}{The Problem}
+        An e-commerce site experiences a massive traffic spike during a flash sale. The web servers crash because they cannot handle the load. An engineer manually logs into the AWS console to spin up more instances, but in the rush, they forget to attach the correct Security Group, leaving the new servers unreachable and the site down for another hour.
+    \end{block}
+
+    \textbf{Student Task:} 
+    How could \textit{Operations as Code} and \textit{Auto-scaling} have prevented this human error?
+
+    \begin{itemize}
+        \item \textbf{Hint:} Look into \textit{Horizontal Pod Autoscalers} (HPA).
+        \item \textbf{Hint:} Discuss the benefits of \textit{Canary/Blue-Green} deployments for rapid recovery.
+    \end{itemize}
 \end{frame}
 
 \end{document}

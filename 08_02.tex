@@ -1,0 +1,328 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+\usepackage{substr}
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Week 1: HPC and SLURM Fundamentals}
+\subtitle{Workload Management and Cluster Basics}
+
+\author{Alex Cline}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+\begin{block}{Module Learning Objectives}    
+\begin{itemize}
+\item \textbf{C1} - Understand HPC cluster architecture and workload management concepts. 
+\item \textbf{C2} - Understand the architecture of SLURM and its components.
+\item \textbf{C3} - Differentiate between partitions, nodes, and resource allocations. 
+\end{itemize}
+\end{block}
+\begin{block}{Practical Skills}    
+\begin{itemize}
+\item \textbf{P1} - Write and submit basic SLURM batch scripts. 
+\item \textbf{P2} - Monitor job status and manage compute allocations. 
+\item \textbf{P3} - Work with environment modules to manage software versions. 
+\end{itemize}
+\end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Introduction to High-Performance Computing}
+
+\begin{frame}{Introduction to HPC}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{What is HPC?}
+            HPC clusters are optimized for tightly-coupled scientific computing with high-bandwidth, low-latency interconnects (InfiniBand). 
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{itemize}
+            \item **Batch-oriented:** Long-running jobs (hours/days). 
+            \item **Throughput:** Emphasis on overall job volume rather than interactivity. 
+            \item **Fair-share:** Scheduling balances competing research groups. 
+        \end{itemize}
+    \end{columns}
+    \vspace{1em}
+    \end{frame}
+
+\begin{frame}{HPC vs. Cloud/Kubernetes}
+    \begin{block}{Fundamental Differences}
+        While Kubernetes manages containerized microservices dynamically, HPC workloads rely on traditional workload managers like SLURM. 
+    \end{block}
+    
+    \begin{itemize}
+        \item **Kubernetes:** Microservices, dynamic scaling, interactive responsiveness. 
+        \item **HPC (SLURM):** Batch jobs, strict resource allocations, exclusive node access. 
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Cluster Architecture}
+    Typical HPC environments consist of specialized node types:
+    
+    \begin{itemize}
+        \item \textbf{Login Nodes:} For development, compilation, and job submission. 
+        \item \textbf{Compute Nodes:} For execution of workloads. 
+        \item \textbf{Specialized Nodes:} GPU nodes, High-memory nodes. 
+        \item \textbf{Storage:} High-performance file systems (Lustre, GPFS). 
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{SLURM Architecture}
+
+\begin{frame}{What is SLURM?}
+    \begin{block}{Definition}
+        **Simple Linux Utility for Resource Management**
+        \vspace{0.5em}
+        The industry-standard workload manager for modern HPC systems. It allocates resources, tracks usage, and enforces fair-share scheduling. 
+    \end{block}
+\end{frame}
+
+\begin{frame}{SLURM Components}
+    \begin{columns}
+        \column{0.6\textwidth}
+        \begin{itemize}
+            \item \textbf{slurmctld:} Central management daemon on the control node. Schedules jobs and maintains state. 
+            \item \textbf{slurmd:} Daemon running on each compute node. Executes jobs and monitors resources. 
+            \item \textbf{slurmdbd:} Database daemon for accounting and history. 
+        \end{itemize}
+        \column{0.4\textwidth}
+            \end{columns}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Resources and Partitions}
+
+\begin{frame}{Understanding Partitions}
+    Partitions (queues) are logical groupings of nodes with specific constraints. 
+
+    \begin{itemize}
+        \item \textbf{General:} Standard compute nodes. 
+        \item \textbf{GPU:} Nodes equipped with accelerators (Tesla, A100, MI250). 
+        \item \textbf{High-memory:} Nodes with exceptional RAM (512GB+). 
+        \item \textbf{Debug:} Short-duration limits for testing. 
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Inspecting Resources: sinfo}
+    Use `sinfo` to view partition and node status. 
+
+    \begin{minted}{bash}
+# Show partition and node status
+sinfo
+
+# Show specific partition details
+sinfo -p gpu
+
+# Custom format: nodes, CPUs, memory, features, GPUs
+sinfo -o "%n %c %m %f %G"
+    \end{minted}
+\end{frame}
+
+\begin{frame}{Defining Resources}
+    When submitting jobs, you must explicitly request resources: 
+
+    \begin{itemize}
+        \item \textbf{Nodes (`-N`):} Physical servers required.
+        \item \textbf{Cores (`-n`, `-c`):} CPUs or tasks required.
+        \item \textbf{Memory (`--mem`):} RAM allocation.
+        \item \textbf{Time (`-t`):} Maximum walltime (Job is killed if exceeded).
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Writing Batch Scripts}
+
+\begin{frame}[fragile]{The SLURM Batch Script}
+    A shell script containing `#SBATCH` directives to control resource allocation. 
+
+    \begin{minted}[fontsize=\footnotesize]{bash}
+#!/bin/bash
+#SBATCH --job-name=my_job          # Job name
+#SBATCH --output=output_%j.txt     # Standard output (%j = job ID)
+#SBATCH --partition=general        # Partition name
+#SBATCH --nodes=1                  # Number of nodes
+#SBATCH --cpus-per-task=4          # CPUs per task
+#SBATCH --mem=16G                  # Total memory
+#SBATCH --time=01:00:00            # Time limit (HH:MM:SS)
+
+# Load environment
+module load python/3.10
+
+# Run computation
+./my_program input.txt
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Key Environment Variables}
+    SLURM injects variables into your job environment at runtime. 
+
+    \begin{itemize}
+        \item \texttt{\$SLURM\_JOB\_ID}: Unique job identifier.
+        \item \texttt{\$SLURM\_SUBMIT\_DIR}: Directory where job was submitted.
+        \item \texttt{\$SLURM\_NNODES}: Number of allocated nodes.
+        \item \texttt{\$SLURM\_NTASKS}: Total number of tasks.
+    \end{itemize}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Job Management}
+
+\begin{frame}[fragile]{Submitting and Monitoring}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{Submission}
+        \begin{minted}{bash}
+# Submit a script
+sbatch my_script.sh
+
+# Interactive allocation
+salloc --nodes=1 --time=30:00
+        \end{minted}
+
+        \column{0.5\textwidth}
+        \textbf{Monitoring} 
+        \begin{minted}{bash}
+# Check queue
+squeue -u $USER
+
+# Estimate start time
+squeue --start
+        \end{minted}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Job Control}
+    \begin{minted}{bash}
+# Cancel a specific job
+scancel 12345
+
+# Cancel all jobs for a user
+scancel -u $USER
+
+# View detailed job info
+scontrol show job 12345
+
+# Hold and Release
+scontrol hold 12345
+scontrol release 12345
+    \end{minted}
+    
+\end{frame}
+
+\begin{frame}[fragile]{Interactive Sessions}
+    For debugging or development, use `srun` to get a shell on a compute node. 
+
+    \begin{minted}{bash}
+# Request interactive shell
+srun --nodes=1 --ntasks=4 --time=00:30:00 --pty bash
+    \end{minted}
+
+    \begin{alertblock}{Warning}
+        Do not run heavy computations on the Login Node. Always request a compute node via `srun` or `sbatch`. 
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{The Module System}
+
+\begin{frame}[fragile]{Environment Modules}
+    HPC clusters use modules to manage multiple software versions without conflicts. 
+
+    \begin{minted}{bash}
+# List available software
+module avail
+
+# Load a specific version
+module load gcc/11.2.0
+module load python/3.10
+
+# List currently loaded modules
+module list
+
+# Unload modules
+module purge
+    \end{minted}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{Lab: First SLURM Job}
+    \begin{block}{Goal}
+        Create and run a batch job that performs a simple calculation. 
+    \end{block}
+    
+    \begin{enumerate}
+        \item Connect to the cluster via SSH.
+        \item Create a file `job.sh` with `#SBATCH` directives.
+        \item Request 1 node, 1 CPU, and 10 minutes of time.
+        \item Command: `echo "Hello from node $(hostname)"`.
+        \item Submit with `sbatch job.sh`.
+        \item Check status with `squeue` and inspect the output file.
+    \end{enumerate}
+\end{frame}
+
+\end{document}

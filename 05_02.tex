@@ -23,7 +23,7 @@
 \title{Session 5: Terraform Modules}
 \subtitle{Scalability, Reusability, and Organization}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -74,7 +74,7 @@
         \begin{itemize}
             \item \textbf{P1} - Refactor existing code into a local module.
             \item \textbf{P2} - Consume a module using inputs and outputs.
-            \item \textbf{P3} - Use a public module (e.g., AWS VPC) from the Registry.
+            \item \textbf{P3} - Use a public module (e.g., GCP VPC) from the Registry.
         \end{itemize}
     \end{block}
 \end{frame}
@@ -114,6 +114,7 @@
 %------------------------------------------------
 
 \section{Creating Modules}
+\section{Creating Modules}
 
 \begin{frame}{}
     \Large \centering Section 2: Creating Reusable Modules
@@ -121,18 +122,20 @@
 
 \begin{frame}{Directory Structure}
     To create a module, simply create a new folder with standard Terraform files.
+    
+    
 
     \begin{block}{Example Structure}
-        \texttt{modules/web-server/}\\
-        \hspace{1em} \texttt{main.tf} (The resources: EC2, SG)\\
-        \hspace{1em} \texttt{variables.tf} (The inputs: instance\_type)\\
-        \hspace{1em} \texttt{outputs.tf} (The returns: public\_ip)\\
+        \texttt{modules/compute-instance/}\\
+        \hspace{1em} \texttt{main.tf} (The resources: Compute Engine, Firewall)\\
+        \hspace{1em} \texttt{variables.tf} (The inputs: instance\_size)\\
+        \hspace{1em} \texttt{outputs.tf} (The returns: external\_ip)\\
         \hspace{1em} \texttt{README.md} (Documentation)
     \end{block}
 \end{frame}
 
 \begin{frame}[fragile]{Defining the Module Interface}
-    \textbf{modules/web-server/variables.tf}
+    \textbf{modules/compute-instance/variables.tf}
     \begin{minted}{hcl}
 variable "environment" {
   description = "Deployment environment (dev/prod)"
@@ -140,16 +143,27 @@ variable "environment" {
 }
 
 variable "instance_size" {
-  default = "t2.micro"
+  default = "e2-micro"
 }
     \end{minted}
 
-    \textbf{modules/web-server/main.tf}
-    \begin{minted}{hcl}
-resource "aws_instance" "app" {
-  ami           = "ami-12345"
-  instance_type = var.instance_size
-  tags          = { Env = var.environment }
+    \textbf{modules/compute-instance/main.tf}
+    \begin{minted}[fontsize=\footnotesize]{hcl}
+resource "google_compute_instance" "app" {
+  name         = "app-server-${var.environment}"
+  machine_type = var.instance_size
+  zone         = "us-central1-a"
+
+  boot_disk {
+    initialize_params { image = "debian-cloud/debian-11" }
+  }
+
+  network_interface {
+    network = "default"
+    access_config {} # Gives the instance an external IP
+  }
+  
+  labels = { env = var.environment }
 }
     \end{minted}
 \end{frame}
@@ -164,35 +178,41 @@ resource "aws_instance" "app" {
 
 \begin{frame}[fragile]{The Module Block}
     In your Root Module (\texttt{main.tf}), you call the module like this:
+    
+    
 
     \begin{minted}{hcl}
-module "my_web_server" {
-  source = "./modules/web-server"  # Local Path
+module "dev_web_server" {
+  source = "./modules/compute-instance"  # Local Path
   
   # Passing values to input variables
   environment   = "dev"
-  instance_size = "t2.small"
+  instance_size = "e2-small"
 }
 
 module "prod_web_server" {
-  source = "./modules/web-server"
+  source = "./modules/compute-instance"
   
   environment   = "prod"
-  instance_size = "m5.large"
+  instance_size = "e2-standard-2"
 }
     \end{minted}
-    \textit{Note: You must run \texttt{terraform init} after adding a module!}.
+    \textit{Note: You must run \texttt{terraform init} after adding a new module!}.
 \end{frame}
 
-\begin{frame}{Accessing Module Outputs}
-    If your module calculates a value (like an IP address), it must \textbf{output} it for the root module to see.
+\begin{frame}[fragile]{Accessing Module Outputs}
+    If your module calculates a value (like an assigned public IP address), it must \textbf{output} it for the root module to see.
 
     \begin{block}{Inside Module (outputs.tf)}
-        \texttt{output "id" \{ value = aws\_instance.app.id \}}
+        \begin{minted}[fontsize=\small]{hcl}
+output "public_ip" { 
+  value = google_compute_instance.app.network_interface.0.access_config.0.nat_ip 
+}
+        \end{minted}
     \end{block}
 
     \begin{block}{Inside Root Module}
-        \texttt{module.my\_web\_server.id}
+        \texttt{module.dev\_web\_server.public\_ip}
     \end{block}
 \end{frame}
 
@@ -207,29 +227,39 @@ module "prod_web_server" {
 \begin{frame}{Don't Reinvent the Wheel}
     The \textbf{Terraform Registry} (\url{registry.terraform.io}) hosts thousands of community-verified modules.
     
+    
+    
     \begin{itemize}
-        \item \textbf{Verified Modules:} Maintained by partners (AWS, Google, Oracle).
+        \item \textbf{Verified Modules:} Maintained by partners (Google, AWS, Oracle).
         \item \textbf{Community Modules:} Open source contributions.
     \end{itemize}
     
-    \textit{Example: Creating a full VPC with subnets, gateways, and routing tables is hard. Using the official VPC module is easy.}
+    \textit{Example: Creating a full Google Cloud VPC with custom subnets and routing is tedious. Using the official Google Network module is easy.}
 \end{frame}
 
-\begin{frame}[fragile]{Using a Public Module}
-    \begin{minted}{hcl}
+\begin{frame}[fragile]{Using a Public GCP Module}
+    \begin{minted}[fontsize=\footnotesize]{hcl}
 module "vpc" {
-  source  = "terraform-aws-modules/vpc/aws"
-  version = "5.0.0"  # Always pin the version!
+  source  = "terraform-google-modules/network/google"
+  version = "9.0.0"  # Always pin the version!
   
-  name = "my-vpc"
-  cidr = "10.0.0.0/16"
+  project_id   = "my-gcp-project-id"
+  network_name = "my-custom-vpc"
   
-  azs             = ["us-east-1a", "us-east-1b"]
-  private_subnets = ["10.0.1.0/24", "10.0.2.0/24"]
-  public_subnets  = ["10.0.101.0/24", "10.0.102.0/24"]
+  subnets = [
+    {
+      subnet_name   = "subnet-01"
+      subnet_ip     = "10.10.10.0/24"
+      subnet_region = "us-central1"
+    },
+    {
+      subnet_name   = "subnet-02"
+      subnet_ip     = "10.10.20.0/24"
+      subnet_region = "europe-west2"
+    }
+  ]
 }
     \end{minted}
-   
 \end{frame}
 
 %------------------------------------------------

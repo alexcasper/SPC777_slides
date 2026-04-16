@@ -25,7 +25,7 @@
 \title{PySpark Part 3: Advanced Transformations}
 \subtitle{Spark SQL, Window Functions, and Complex Types}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -204,17 +204,13 @@ df.withColumn("prev_close", lag("close_price", 1).over(timeWindow)) \
     
     \begin{minted}{python}
 from pyspark.sql.functions import explode, size, array_contains
-
 # Sample Data: User has a list of items ["apple", "banana"]
 # ---------------------------------------------------------
-
 # EXPLODE: Converts an Array into multiple Rows
 # One row per item in the array
 df.select(explode(col("items")).alias("single_item"))
-
 # Filter rows where array contains a specific value
 df.filter(array_contains(col("items"), "apple"))
-
 # Get the length of the array
 df.withColumn("item_count", size(col("items")))
     \end{minted}
@@ -255,16 +251,12 @@ df.withColumn("full_address", struct(col("street"), col("city")))
 from pyspark.sql.functions import (
     current_date, date_add, datediff, to_date, date_trunc
 )
-
 # Parse string to date
 df.withColumn("date_obj", to_date(col("date_str"), "yyyy-MM-dd"))
-
 # Date Arithmetic
 df.withColumn("next_week", date_add(col("event_date"), 7))
-
 # Calculate days between two dates
 df.withColumn("days_since", datediff(current_date(), col("event_date")))
-
 # Truncate to month (useful for monthly aggregations)
 df.withColumn("month_start", date_trunc("month", col("event_date")))
     \end{minted}

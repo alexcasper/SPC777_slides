@@ -20,9 +20,9 @@
 % PRESENTATION METADATA
 % ========================================
 \title{Session 7: Data Warehousing and NoSQL}
-\subtitle{BigQuery, Columnar Storage, and Firestore}
+\subtitle{Databases}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -207,7 +207,7 @@ LIMIT 5;
         \textbf{Collection: Users}
         \begin{minted}{json}
 "user_123": {
-  "name": "Cloud Beamer",
+  "name": "Alex Cline",
   "roles": ["admin", "editor"],
   "preferences": {
     "theme": "dark",
@@ -246,6 +246,46 @@ for doc in docs:
     \end{minted}
 \end{frame}
 
+\section{Firestore Data Model}
+
+\begin{frame}{Collections vs. Documents}
+    Firestore is a \textbf{NoSQL Document Database}. Data is stored in a hierarchical structure.
+
+    
+
+    \begin{columns}
+        \column{0.48\textwidth}
+        \begin{block}{Documents (The Data)}
+            \begin{itemize}
+                \item The "Unit of Storage."
+                \item Contains key-value pairs (like a Python dictionary or JSON).
+                \item \textbf{Analogy:} A specific "Row" in a spreadsheet.
+            \end{itemize}
+        \end{block}
+
+        \column{0.48\textwidth}
+        \begin{block}{Collections (The Folders)}
+            \begin{itemize}
+                \item Containers for Documents.
+                \item You cannot store raw data directly in a collection; it must be in a document.
+                \item \textbf{Analogy:} The "Table" or the file folder.
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{When to use each?}
+    \begin{itemize}
+        \item \textbf{Use a Collection} when you have a group of similar objects (e.g., \texttt{users}, \texttt{products}, \texttt{sensor\_readings}).
+        \item \textbf{Use a Document} for an individual entry within that group (e.g., \texttt{user\_123}).
+    \end{itemize}
+
+    \begin{alertblock}{Pro Tip: Sub-collections}
+        Documents can actually contain \textit{their own} collections. This is useful for 1-to-many relationships. 
+        \\ \textbf{Example:} \texttt{users (Col)} $\rightarrow$ \texttt{ada (Doc)} $\rightarrow$ \texttt{orders (Sub-Col)}.
+    \end{alertblock}
+\end{frame}
+
 %------------------------------------------------
 
 \section{Choosing the Right Storage}
@@ -263,6 +303,41 @@ for doc in docs:
         \textbf{Cost Model} & Hourly for instance size & Per query / Per storage & Reads/Writes/Storage \\ \bottomrule
         \end{tabular}
     \end{table}
+\end{frame}
+
+\section{Evolution: Old vs. New Data Models}
+
+\begin{frame}{The "Old" Way: The Giant JSON Tree}
+    The original \textbf{Firebase Realtime Database} used a single, massive JSON tree.
+    \begin{block}{The Legacy Approach (One Document)}
+        \begin{itemize}
+            \item Everything lives inside one root "Object."
+            \item To get a user's name, the app might accidentally download their entire purchase history too!
+            \item \textbf{Limit:} Hard to scale because you can't "query" effectively without downloading the whole branch.
+        \end{itemize}
+    \end{block}
+
+    \begin{alertblock}{The Modern Firestore Approach}
+        Firestore breaks this giant tree into \textbf{Documents} and \textbf{Collections}.
+        \begin{itemize}
+            \item \textbf{Shallow Queries:} If you fetch a document, you \textbf{only} get that document. You don't download the sub-collections.
+            \item \textbf{Performance:} Search speed is proportional to the size of your result set, not the size of your database!
+        \end{itemize}
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Why "One Big Document" is a Trap}
+    Students often try to put all data into one document to "keep it simple." This is a mistake in Firestore:
+
+    \begin{itemize}
+        \item \textbf{Document Size Limit:} A single Firestore document cannot exceed \textbf{1 MiB}.
+        \item \textbf{Write Throughput:} You can only update a single document about \textbf{1 time per second}.
+        \item \textbf{Cost:} If you store 500 tasks in one document, you pay for 1 read. But if that document gets too big, your app will become slow and crash on mobile devices.
+    \end{itemize}
+
+    \begin{block}{Rule of Thumb}
+        If your list of items (like comments or messages) could grow indefinitely, \textbf{always use a Collection}, never an array inside a single Document.
+    \end{block}
 \end{frame}
 
 \end{document}

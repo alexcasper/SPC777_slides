@@ -25,7 +25,7 @@
 \title{Introduction to PySpark}
 \subtitle{Big Data Processing with Python}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -70,7 +70,7 @@
     \begin{block}{Conceptual Understanding}    
         \begin{itemize}
             \item \textbf{C1} - Understand the need for distributed computing (scaling beyond one machine).
-            \item \textbf{C2} - Learn the Master-Slave architecture of Apache Spark.
+            \item \textbf{C2} - Learn the architecture of Apache Spark.
             \item \textbf{C3} - Understand Lazy Evaluation and the difference between Transformations and Actions.
         \end{itemize}
     \end{block}
@@ -130,14 +130,14 @@
 \end{frame}
 
 \begin{frame}{Driver and Executors}
-    Spark uses a \textbf{Master-Slave} architecture.
+    Spark uses a \textbf{Leader-Follower} architecture.
 
     
 
     \begin{enumerate}
-        \item \textbf{The Driver (Master):} The "brain." It converts your code into tasks and schedules them.
+        \item \textbf{The Driver (Leader):} The "brain." It converts your code into tasks and schedules them.
         \item \textbf{The Cluster Manager:} Allocates resources (e.g., YARN, Mesos, Kubernetes, or Standalone).
-        \item \textbf{The Executors (Slaves):} The "muscle." They run on worker nodes, execute tasks, and store data.
+        \item \textbf{The Executors (Follower):} The "muscle." They run on worker nodes, execute tasks, and store data.
     \end{enumerate}
 \end{frame}
 

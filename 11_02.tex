@@ -1,0 +1,390 @@
+\documentclass[aspectratio=169,xcolor=dvipsnames]{beamer}
+\usepackage{booktabs} 
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, positioning}
+
+\usepackage{substr}
+\makeatletter
+\def\input@path{{theme/}} % Path to theme folder
+\makeatother
+
+\usetheme{qmul}
+
+\usepackage{fontspec}
+\usepackage{minted}
+\usepackage{setspace}
+\usepackage{color}
+\usepackage{pifont}
+
+% ========================================
+% PRESENTATION METADATA
+% ========================================
+\title{Week 4: Distributed-Memory Parallelism}
+\subtitle{Message Passing Interface (MPI)}
+
+\author{Cloud Beamer}
+
+\institute
+{
+    School of Physical and Chemical Sciences \\
+    Queen Mary, University of London
+}
+\date{\today}
+
+%----------------------------------------------------------------------------------------
+%    PRESENTATION SLIDES
+%----------------------------------------------------------------------------------------
+
+\begin{document}
+
+% ========================================
+% TITLE SLIDE
+% ========================================
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% ========================================
+% TABLE OF CONTENTS
+% ========================================
+\setbeamertemplate{section in toc}{%
+  \leavevmode%
+  \inserttocsection\par%
+}
+\setbeamertemplate{subsection in toc}{
+  \leavevmode
+  \inserttocsubsection\par}
+
+\begin{frame}{Overview}
+    \tableofcontents
+\end{frame}
+
+%------------------------------------------------
+% MAIN CONTENT SECTIONS
+%------------------------------------------------
+
+\begin{frame}{Learning Objectives}
+\begin{block}{Module Learning Objectives}    
+\begin{itemize}
+\item \textbf{C1} - Understand distributed-memory architecture and the SPMD model.
+\item \textbf{C2} - Differentiate between Point-to-Point and Collective communication.
+\item \textbf{C3} - Understand blocking vs. non-blocking communication patterns.
+\end{itemize}
+\end{block}
+\begin{block}{Practical Skills}    
+\begin{itemize}
+\item \textbf{P1} - Write parallel programs using MPI in C/C++.
+\item \textbf{P2} - Implement Broadcast, Scatter, Gather, and Reduce operations.
+\item \textbf{P3} - Launch multi-node jobs using \texttt{mpirun} and \texttt{srun}.
+\end{itemize}
+\end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Distributed-Memory Architecture}
+
+\begin{frame}{Distributed vs. Shared Memory}
+    
+
+[Image of Distributed Memory Architecture vs Shared Memory Architecture]
+
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{Shared Memory (OpenMP)}
+            \begin{itemize}
+                \item Single Node.
+                \item All threads see the same variables.
+                \item Communication via memory read/write.
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Distributed Memory (MPI)}
+            \begin{itemize}
+                \item Multiple Nodes (Cluster).
+                \item Each process has \textbf{private} memory.
+                \item Communication via \textbf{Network} (Messages).
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{The SPMD Model}
+    \begin{block}{Single Program, Multiple Data}
+        \begin{itemize}
+            \item The \textbf{same executable} runs on all processors.
+            \item Each process has a unique ID called a \textbf{Rank}.
+            \item Processes decide what to do based on their Rank (e.g., "If I am Rank 0, read the file; if I am Rank 1, wait for data").
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{MPI Basics}
+
+\begin{frame}[fragile]{MPI Hello World}
+    \begin{minted}{c}
+#include <mpi.h>
+#include <stdio.h>
+
+int main(int argc, char** argv) {
+    // Initialize the MPI environment
+    MPI_Init(&argc, &argv);
+
+    int rank, size;
+    // Get total number of processes
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+    // Get my unique ID
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    printf("Hello from process %d of %d\n", rank, size);
+
+    // Finalize the environment
+    MPI_Finalize();
+    return 0;
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Compilation and Execution}
+    \begin{block}{Compile}
+        Use wrapper compilers that link MPI libraries automatically.
+        \begin{minted}{bash}
+mpicc hello_mpi.c -o hello_mpi      # C
+mpicxx hello_mpi.cpp -o hello_mpi   # C++
+mpif90 hello_mpi.f90 -o hello_mpi   # Fortran
+        \end{minted}
+    \end{block}
+
+    \begin{block}{Run}
+        \begin{minted}{bash}
+# Local testing (4 processes)
+mpirun -np 4 ./hello_mpi
+
+# Cluster (SLURM)
+srun ./hello_mpi
+        \end{minted}
+    \end{block}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Point-to-Point Communication}
+
+\begin{frame}{Sending and Receiving}
+    Data is moved explicitly between two specific processes.
+    
+    \begin{itemize}
+        \item \textbf{Sender:} Specifies data buffer, type, and destination rank.
+        \item \textbf{Receiver:} Specifies buffer size, type, and source rank.
+    \end{itemize}
+
+    \begin{alertblock}{Matching}
+        Every \texttt{MPI\_Send} must be matched by a corresponding \texttt{MPI\_Recv}. Mismatches lead to \textbf{Deadlocks} (program hangs forever).
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Blocking Send/Recv Example}
+    \begin{minted}{c}
+if (rank == 0) {
+    int data = 100;
+    // Send to Rank 1, Tag 0
+    MPI_Send(&data, 1, MPI_INT, 1, 0, MPI_COMM_WORLD);
+} 
+else if (rank == 1) {
+    int received;
+    // Receive from Rank 0, Tag 0
+    MPI_Recv(&received, 1, MPI_INT, 0, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+    printf("Rank 1 received: %d\n", received);
+}
+    \end{minted}
+    \textit{Note: \texttt{MPI\_Send} waits until the buffer is safe to reuse.}
+\end{frame}
+
+\begin{frame}{Non-Blocking Communication}
+    \begin{block}{Overlapping Computation and Communication}
+        Blocking calls make the CPU wait for the network. Non-blocking calls (\texttt{MPI\_Isend}, \texttt{MPI\_Irecv}) return immediately.
+    \end{block}
+
+    \begin{enumerate}
+        \item \textbf{Post} the operation (\texttt{MPI\_Isend}).
+        \item \textbf{Compute} something else (hide latency).
+        \item \textbf{Wait} for completion (\texttt{MPI\_Wait}).
+    \end{enumerate}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Collective Communication}
+
+\begin{frame}{Collective Operations}
+    Operations involving \textbf{all} processes in a communicator.
+    
+    
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{itemize}
+            \item \textbf{Broadcast (Bcast):} One sends to all.
+            \item \textbf{Scatter:} Root splits array, sends chunks to all.
+            \item \textbf{Gather:} Root collects chunks from all.
+            \item \textbf{Reduce:} Combine values (Sum, Max) from all to Root.
+        \end{itemize}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Efficiency}
+            Collectives are highly optimized (tree-based algorithms) compared to writing loops of Send/Recv.
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Broadcast Example}
+    \begin{minted}{c}
+int data;
+if (rank == 0) {
+    data = 42; // Only Root sets the value
+}
+
+// All processes call Bcast. 
+// Root sends, others receive.
+MPI_Bcast(&data, 1, MPI_INT, 0, MPI_COMM_WORLD);
+
+printf("Rank %d has data: %d\n", rank, data);
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Reduce Example}
+    Calculate the global sum of local values.
+
+    \begin{minted}{c}
+int local_val = rank + 1;
+int global_sum = 0;
+
+// Reduce all local_vals into global_sum using Summation
+MPI_Reduce(&local_val, &global_sum, 1, MPI_INT, MPI_SUM, 0, MPI_COMM_WORLD);
+
+if (rank == 0) {
+    printf("Total Sum: %d\n", global_sum);
+}
+    \end{minted}
+    \textit{Ops: MPI\_SUM, MPI\_PROD, MPI\_MAX, MPI\_MIN...}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Domain Decomposition}
+
+\begin{frame}{Splitting the Work}
+    How do we use multiple nodes effectively?
+    
+    \begin{block}{Data Parallelism}
+        Divide the data structure (array, matrix, grid) into chunks. Assign each chunk to a rank.
+    \end{block}
+
+    \begin{example}
+        Array of length 1000, 4 Ranks.
+        \begin{itemize}
+            \item Rank 0: Indices 0-249
+            \item Rank 1: Indices 250-499
+            \item Rank 2: Indices 500-749
+            \item Rank 3: Indices 750-999
+        \end{itemize}
+    \end{example}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Hands-on Lab}
+
+\begin{frame}{Lab: Monte Carlo Pi Estimation}
+    \begin{block}{Goal}
+        Estimate $\pi$ using random sampling across multiple nodes.
+    \end{block}
+    
+    \begin{enumerate}
+        \item Each Rank generates $N$ random points inside a square.
+        \item Count how many fall inside the inscribed circle ($x^2 + y^2 \leq 1$).
+        \item Use \texttt{MPI\_Reduce} to sum the counts from all Ranks.
+        \item Root calculates $\pi = 4 \times \frac{\text{Total Inside}}{\text{Total Points}}$.
+        \item Run on 1, 2, 4 nodes and observe scaling.
+    \end{enumerate}
+\end{frame}
+
+
+%------------------------------------------------
+
+\section{Hybrid Programming (MPI + OpenMP)}
+
+\begin{frame}{Why Hybrid?}
+    Modern clusters are hierarchical:
+    \begin{itemize}
+        \item \textbf{Inter-node:} Distributed memory (Nodes connected via InfiniBand).
+        \item \textbf{Intra-node:} Shared memory (Many cores sharing RAM).
+    \end{itemize}
+
+    \begin{block}{The Strategy}
+        Use \textbf{MPI} to communicate between nodes. \\
+        Use \textbf{OpenMP} to utilize cores within a node.
+    \end{block}
+
+    \textbf{Benefits:} Reduces MPI communication overhead and memory duplication (ghost cells).
+\end{frame}
+
+\begin{frame}[fragile]{Hybrid Code Structure}
+    \begin{minted}{c}
+#include <mpi.h>
+#include <omp.h>
+
+int main(int argc, char *argv[]) {
+    int provided;
+    // Initialize with Thread Support
+    MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
+
+    int rank; 
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+
+    // MPI Communication happens here (Master thread only)
+
+    #pragma omp parallel
+    {
+        // Compute intensive work on threads
+        compute_local_chunk(rank, omp_get_thread_num());
+    }
+
+    MPI_Finalize();
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Running Hybrid Jobs}
+    You must balance processes (MPI) vs. threads (OpenMP).
+
+    \begin{block}{SLURM Script}
+        \begin{minted}{bash}
+#SBATCH --nodes=2
+#SBATCH --ntasks-per-node=1    # 1 MPI Process per node
+#SBATCH --cpus-per-task=16     # 16 OpenMP Threads per process
+
+export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
+srun ./hybrid_app
+        \end{minted}
+    \end{block}
+\end{frame}
+
+%------------------------
+
+\begin{frame}{Summary}
+    \begin{itemize}
+        \item \textbf{MPI:} Standard for distributed memory (clusters).
+        \item \textbf{Ranks:} Unique IDs determine process behavior.
+        \item \textbf{P2P:} \texttt{Send}/\texttt{Recv} for specific communication.
+        \item \textbf{Collectives:} \texttt{Bcast}, \texttt{Reduce}, \texttt{Scatter}, \texttt{Gather} for group operations.
+        \item \textbf{Decomposition:} Split data structures to parallelize work.
+    \end{itemize}
+    
+    \vspace{1em}
+    \textbf{Next Session:}  GPU Intro.
+\end{frame}
+
+\end{document}

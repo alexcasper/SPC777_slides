@@ -20,7 +20,7 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Session 2: Managing AWS Resources}
+\title{Session 2: Managing GCP Resources}
 \subtitle{Providers, Core Infrastructure, and Dependencies}
 
 \author{Cloud Beamer}
@@ -31,10 +31,6 @@
     Queen Mary, University of London
 }
 \date{\today}
-
-%----------------------------------------------------------------------------------------
-%    PRESENTATION SLIDES
-%----------------------------------------------------------------------------------------
 
 \begin{document}
 
@@ -65,16 +61,16 @@
 \begin{frame}{Learning Objectives}
     \begin{block}{Session Objectives}    
         \begin{itemize}
-            \item \textbf{C1} - Understand Terraform Providers and the Registry.
-            \item \textbf{C2} - Understand implicit vs. explicit resource dependencies.
-            \item \textbf{C3} - Learn how to query existing infrastructure with Data Sources.
+            \item \textbf{C1} - Understand the Google Cloud Provider and Authentication.
+            \item \textbf{C2} - Understand implicit vs. explicit resource dependencies in GCP.
+            \item \textbf{C3} - Learn how to query GCP images and networks with Data Sources.
         \end{itemize}
     \end{block}
     \begin{block}{Practical Skills}    
         \begin{itemize}
-            \item \textbf{P1} - Provision a VPC, Subnets, and Security Groups.
-            \item \textbf{P2} - Deploy an EC2 instance into a custom network.
-            \item \textbf{P3} - Use a Data Source to find the latest Amazon Linux AMI.
+            \item \textbf{P1} - Provision a VPC and Subnets in "Custom" mode.
+            \item \textbf{P2} - Deploy a Compute Engine (VM) instance into a custom network.
+            \item \textbf{P3} - Use a Data Source to find the latest Debian or Ubuntu image.
         \end{itemize}
     \end{block}
 \end{frame}
@@ -90,76 +86,83 @@
 \begin{frame}{What is a Provider?}
     
 
-[Image of Terraform provider architecture]
 
-    \begin{block}{The Bridge to the API}
-        Terraform doesn't know how to talk to AWS, Azure, or Kubernetes natively.
-        It uses \textbf{Providers} (plugins) to handle API interactions.
+    \begin{block}{Connecting to Google Cloud}
+        Terraform uses the \textbf{Google Provider} to interact with GCP APIs.
+        Unlike AWS, GCP providers often require a \texttt{project} and \texttt{region} at the provider level.
     \end{block}
 
     \begin{itemize}
-        \item \textbf{Registry:} \url{registry.terraform.io} is where you find documentation.
-        \item \textbf{Versioning:} Use \texttt{required\_providers} to pin versions and prevent breaking changes.
-        \item \textbf{.terraform.lock.hcl:} Ensures every team member uses the exact same provider version.
+        \item \textbf{Registry:} \url{registry.terraform.io/providers/hashicorp/google}.
+        \item \textbf{Authentication:} Typically uses Application Default Credentials (ADC) or a Service Account JSON key.
+        \item \textbf{Lock File:} \texttt{.terraform.lock.hcl} tracks the Google provider version to ensure build consistency.
     \end{itemize}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Core AWS Resources}
+\section{Core GCP Resources}
 
 \begin{frame}{}
-    \Large \centering Section 2: Core AWS Resources
+    \Large \centering Section 2: Core GCP Resources
 \end{frame}
 
 \begin{frame}[fragile]{The VPC (Networking)}
-    Everything starts with a network.
+    In GCP, VPCs are global, but subnets are regional.
 
     \begin{minted}{hcl}
-resource "aws_vpc" "main" {
-  cidr_block = "10.0.0.0/16"
-  
-  tags = {
-    Name = "main-vpc"
-  }
+resource "google_compute_network" "main" {
+  name                    = "main-vpc"
+  auto_create_subnetworks = false # Best practice: Use custom mode
 }
 
-resource "aws_subnet" "web" {
-  vpc_id     = aws_vpc.main.id  # Reference the VPC above
-  cidr_block = "10.0.1.0/24"
-}
-    \end{minted}
-\end{frame}
-
-\begin{frame}[fragile]{Security Groups (Firewall)}
-    \begin{minted}{hcl}
-resource "aws_security_group" "allow_ssh" {
-  name        = "allow_ssh"
-  description = "Allow SSH inbound traffic"
-  vpc_id      = aws_vpc.main.id
-
-  ingress {
-    description = "SSH from anywhere"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+resource "google_compute_subnetwork" "web" {
+  name          = "web-subnet"
+  ip_cidr_range = "10.0.1.0/24"
+  region        = "us-central1"
+  network       = google_compute_network.main.id # Implicit dependency
 }
     \end{minted}
 \end{frame}
 
-\begin{frame}[fragile]{EC2 Instance (Compute)}
-    \begin{minted}{hcl}
-resource "aws_instance" "web" {
-  ami           = "ami-0c55b159cbfafe1f0" # Hardcoded ID (We can improve this!)
-  instance_type = "t2.micro"
-  subnet_id     = aws_subnet.web.id
-  
-  vpc_security_group_ids = [aws_security_group.allow_ssh.id]
+\begin{frame}[fragile]{Firewall Rules}
+    GCP uses Firewall Rules instead of AWS Security Groups to control traffic.
 
-  tags = {
-    Name = "HelloWorld"
+    \begin{minted}{hcl}
+resource "google_compute_firewall" "allow_ssh" {
+  name    = "allow-ssh"
+  network = google_compute_network.main.name
+
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
+  }
+
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["ssh-enabled"] # Target instances with this tag
+}
+    \end{minted}
+\end{frame}
+
+\begin{frame}[fragile]{Compute Engine (Compute)}
+    
+
+    \begin{minted}{hcl}
+resource "google_compute_instance" "web" {
+  name         = "web-server"
+  machine_type = "e2-micro"
+  zone         = "us-central1-a"
+  tags         = ["ssh-enabled"]
+
+  boot_disk {
+    initialize_params {
+      image = "debian-cloud/debian-11" # Hardcoded (Let's automate this!)
+    }
+  }
+
+  network_interface {
+    subnetwork = google_compute_subnetwork.web.id
+    access_config { } # Adding this block assigns a Public IP
   }
 }
     \end{minted}
@@ -177,14 +180,13 @@ resource "aws_instance" "web" {
     \begin{columns}
         \column{0.5\textwidth}
         \begin{block}{Implicit (Automatic)}
-            Terraform sees \texttt{vpc\_id = aws\_vpc.main.id} and knows it \textit{must} build the VPC before the Subnet.
-            This is the standard way.
+            Terraform parses the reference \texttt{google\_compute\_network.main.id} and knows to create the VPC before the Subnet.
         \end{block}
         
         \column{0.5\textwidth}
         \begin{block}{Explicit (Manual)}
-            Sometimes relationships aren't visible in attributes (e.g., an S3 bucket policy must wait for the bucket).
-            Use \texttt{depends\_on = [aws\_s3\_bucket.example]}.
+            Used when a resource depends on another but doesn't share attributes (e.g., a VM needing a Storage Bucket to be ready first).
+            Use \texttt{depends\_on = [google\_storage\_bucket.data]}.
         \end{block}
     \end{columns}
 \end{frame}
@@ -197,30 +199,29 @@ resource "aws_instance" "web" {
     \Large \centering Section 4: Data Sources
 \end{frame}
 
-\begin{frame}{Reading Existing Infrastructure}
+\begin{frame}{Reading GCP State}
     \begin{block}{Data Sources}
-        Allow Terraform to \textbf{read} information from the cloud API without managing the resource.
-        \textit{Example: "Find me the ID of the default VPC" or "Get the latest Ubuntu AMI ID."}.
+        Allow Terraform to \textbf{fetch} existing information from GCP without managing the resource.
+        \textit{Example: "Find the latest Debian image" or "Get the details of an existing Shared VPC."}.
     \end{block}
 \end{frame}
 
-\begin{frame}[fragile]{Dynamic AMI Lookup}
-    Never hardcode AMI IDs again!
+\begin{frame}[fragile]{Dynamic Image Lookup}
+    Avoid hardcoding image families or IDs!
 
     \begin{minted}{hcl}
-data "aws_ami" "amazon_linux" {
-  most_recent = true
-  owners      = ["amazon"]
-
-  filter {
-    name   = "name"
-    values = ["al2023-ami-2023.*-x86_64"]
-  }
+data "google_compute_image" "debian" {
+  family  = "debian-11"
+  project = "debian-cloud"
 }
 
-resource "aws_instance" "web" {
-  ami = data.aws_ami.amazon_linux.id  # Use the looked-up ID
+resource "google_compute_instance" "web" {
   # ...
+  boot_disk {
+    initialize_params {
+      image = data.google_compute_image.debian.self_link
+    }
+  }
 }
     \end{minted}
 \end{frame}
@@ -230,22 +231,22 @@ resource "aws_instance" "web" {
 \section{Hands-on Lab}
 
 \begin{frame}{}
-    \Large \centering Section 5: Hands-on Lab
+    \Large \centering Section 5: Hands-on Challenge
 \end{frame}
 
-\begin{frame}{Activity: Building a Network}
+\begin{frame}{Activity: Building a GCP Network}
     \begin{block}{Goal}
-        Provision a complete custom network stack and launch a server into it.
+        Provision a custom VPC and launch a Compute Engine instance with a dynamic image lookup.
     \end{block}
 
     \textbf{Steps:}
     \begin{enumerate}
-        \item Create a \textbf{VPC} (10.0.0.0/16).
-        \item Create a \textbf{Public Subnet} (10.0.1.0/24) and Internet Gateway.
-        \item Create a \textbf{Route Table} to route 0.0.0.0/0 to the Gateway.
-        \item Create a \textbf{Security Group} allowing port 22 and 80.
-        \item Use a \textbf{Data Source} to find the latest Amazon Linux AMI.
-        \item Launch an \textbf{EC2 Instance} in your subnet with that AMI.
+        \item Configure the \textbf{Google Provider} with your Project ID.
+        \item Create a \textbf{VPC Network} in custom mode.
+        \item Create a \textbf{Subnetwork} in your preferred region.
+        \item Create a \textbf{Firewall Rule} allowing ingress TCP port 22.
+        \item Use a \textbf{Data Source} to find the latest Ubuntu or Debian image.
+        \item Launch a \textbf{VM Instance} with the correct network tag.
     \end{enumerate}
 \end{frame}
 
@@ -253,11 +254,11 @@ resource "aws_instance" "web" {
 
 \begin{frame}{Summary}
     \begin{itemize}
-        \item \textbf{Providers} connect HCL to Cloud APIs.
-        \item \textbf{Resources} (VPC, SG, EC2) define the infrastructure we want to build.
-        \item \textbf{Implicit Dependencies} rely on attribute references (\texttt{resource.name.id}).
-        \item \textbf{Explicit Dependencies} use \texttt{depends\_on} for hidden relationships.
-        \item \textbf{Data Sources} let us query the cloud for dynamic information (like AMIs).
+        \item \textbf{Providers} require project-specific configuration in GCP.
+        \item \textbf{VPC Networks} should be set to \texttt{auto\_create\_subnetworks = false} for production.
+        \item \textbf{Firewall Rules} apply to the network but target instances via tags.
+        \item \textbf{Implicit Dependencies} are handled by resource cross-references.
+        \item \textbf{Data Sources} provide a way to dynamically look up images and network states.
     \end{itemize}
     
     \vspace{1em}

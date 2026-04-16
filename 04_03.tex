@@ -23,9 +23,9 @@
 % PRESENTATION METADATA
 % ========================================
 \title{PySpark Part 4: Machine Learning}
-\subtitle{Scalable ML with Spark MLlib}
+\subtitle{Scalable ML with Spark ML}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -139,6 +139,25 @@
     \end{enumerate}
 \end{frame}
 
+
+\begin{frame}{Transformer vs Estimator: Quick Reference}
+    \begin{table}
+    \centering
+    \begin{tabular}{lll}
+    \toprule
+    \textbf{Component} & \textbf{Type} & \textbf{Reason} \\
+    \midrule
+    VectorAssembler & Transformer & Concatenation only \\
+    Tokenizer & Transformer & String split only \\
+    StringIndexer & Estimator & Must learn label set \\
+    OneHotEncoder & Estimator & Must learn cardinality \\
+    LogisticRegression & Estimator & Learns model weights \\
+    Trained Model & Transformer & Applies learned weights \\
+    \bottomrule
+    \end{tabular}
+    \end{table}
+\end{frame}
+
 %------------------------------------------------
 
 \section{Feature Engineering}
@@ -161,6 +180,7 @@ df_indexed = indexer_model.transform(df)
 
 # 2. OneHotEncoder: Converts indices to binary vectors
 encoder = OneHotEncoder(inputCol="color_index", outputCol="color_vec")
+# Note: OneHotEncoder is also an Estimator (needs .fit to learn cardinality)
 df_encoded = encoder.fit(df_indexed).transform(df_indexed)
     \end{minted}
 \end{frame}
@@ -177,7 +197,7 @@ assembler = VectorAssembler(
     outputCol="features"
 )
 
-# This is a Transformer (no .fit needed)
+# VectorAssembler is a Transformer (no learning needed—just concatenation)
 final_data = assembler.transform(df_encoded)
 
 # Resulting DataFrame has a 'features' column (Vector) 
@@ -194,25 +214,23 @@ final_data = assembler.transform(df_encoded)
 \end{frame}
 
 \begin{frame}[fragile]{The Pipeline API}
-    Manually chaining transformations is error-prone. Pipelines chain them into a single workflow.
+    Manually chaining transformations is error-prone. Pipelines chain into a single workflow.
 
     \begin{minted}{python}
 from pyspark.ml import Pipeline
 from pyspark.ml.classification import LogisticRegression
-
 # Define stages
 stage_1 = StringIndexer(inputCol="type", outputCol="type_idx")
 stage_2 = OneHotEncoder(inputCol="type_idx", outputCol="type_vec")
 stage_3 = VectorAssembler(inputCols=["age", "type_vec"], outputCol="features")
 stage_4 = LogisticRegression(featuresCol="features", labelCol="is_fraud")
-
 # Create Pipeline
 pipeline = Pipeline(stages=[stage_1, stage_2, stage_3, stage_4])
-
 # Split Data
 train_data, test_data = df.randomSplit([0.7, 0.3])
+# .fit() on Pipeline trains all Estimators (StringIndexer, LogisticRegression)
+# and caches all Transformers → returns a PipelineModel (Transformer)
 
-# Train the entire pipeline (Preprocessing + Model Training)
 model = pipeline.fit(train_data)
     \end{minted}
 \end{frame}
@@ -248,14 +266,13 @@ predictions.select("features", "is_fraud", "prediction", "probability").show()
     \begin{minted}{python}
 from pyspark.ml.evaluation import BinaryClassificationEvaluator
 from pyspark.ml.evaluation import RegressionEvaluator
-
 # Classification Evaluation (Area Under ROC)
 cls_evaluator = BinaryClassificationEvaluator(
-    labelCol="is_fraud", rawPredictionCol="rawPrediction", metricName="areaUnderROC"
+    labelCol="is_fraud", rawPredictionCol="rawPrediction",
+    metricName="areaUnderROC"
 )
 auc = cls_evaluator.evaluate(predictions)
 print(f"AUC: {auc}")
-
 # Regression Evaluation (RMSE)
 reg_evaluator = RegressionEvaluator(
     labelCol="price", predictionCol="prediction", metricName="rmse"
@@ -275,7 +292,7 @@ rmse = reg_evaluator.evaluate(predictions)
     \end{enumerate}
     
     \vspace{1em}
-    \textbf{Next Steps:} Hyperparameter tuning with CrossValidator.
+    \textbf{Next Steps:} Spark Streaming
 \end{frame}
 
 \end{document}

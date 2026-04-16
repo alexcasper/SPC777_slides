@@ -23,7 +23,7 @@
 \title{Session 4: Docker Compose}
 \subtitle{Orchestrating Multi-Container Applications}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -116,9 +116,9 @@
     \vspace{1em}
     \textbf{Benefits:}
     \begin{itemize}
-    \item \textbf{Infrastructure as Code:} Your configuration is version controlled[cite: 5].
+    \item \textbf{Infrastructure as Code:} Your configuration is version controlled.
         \item \textbf{Simplified Workflow:} Easy for new developers to spin up the environment.
-        \item \textbf{Isolation:} Creates isolated environments for different projects[cite: 42].
+        \item \textbf{Isolation:} Creates isolated environments for different projects.
     \end{itemize}
 \end{frame}
 
@@ -139,7 +139,8 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
   db:
     image: postgres:14    # Use pre-built image
     volumes:
@@ -280,7 +281,6 @@ services:
 
 \begin{frame}[fragile]{The Docker Compose File}
     \begin{minted}{yaml}
-version: '3.8'
 services:
   frontend:
     image: nginx:alpine

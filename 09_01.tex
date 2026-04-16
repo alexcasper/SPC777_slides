@@ -2,10 +2,11 @@
 \usepackage{booktabs} 
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric, arrows, positioning}
-
 \usepackage{substr}
+
+% Theme Path Configuration
 \makeatletter
-\def\input@path{{theme/}} % Path to theme folder
+\def\input@path{{theme/}} 
 \makeatother
 
 \usetheme{qmul}
@@ -19,10 +20,10 @@
 % ========================================
 % PRESENTATION METADATA
 % ========================================
-\title{Week 2: Advanced SLURM Features}
-\subtitle{Job Arrays, Dependencies, and Optimization}
+\title{Session 2: Workload Management}
+\subtitle{Deployments, StatefulSets, and Networking}
 
-\author{Cloud Beamer}
+\author{Alex Cline}
 
 \institute
 {
@@ -45,7 +46,7 @@
 \end{frame}
 
 % ========================================
-% TABLE OF CONTENTS
+% OVERVIEW
 % ========================================
 \setbeamertemplate{section in toc}{%
   \leavevmode%
@@ -60,229 +61,322 @@
 \end{frame}
 
 %------------------------------------------------
-% MAIN CONTENT SECTIONS
-%------------------------------------------------
 
 \begin{frame}{Learning Objectives}
-\begin{block}{Module Learning Objectives}    
-\begin{itemize}
-\item \textbf{C1} - Understand high-throughput computing using Job Arrays.
-\item \textbf{C2} - Design complex workflows using Job Dependencies.
-\item \textbf{C3} - Understand fair-share scheduling and backfill mechanics.
-\end{itemize}
-\end{block}
-\begin{block}{Practical Skills}    
-\begin{itemize}
-\item \textbf{P1} - Implement job arrays for parameter sweeps.
-\item \textbf{P2} - Construct multi-stage pipelines (preprocess $\rightarrow$ analyze $\rightarrow$ report).
-\item \textbf{P3} - Analyze job efficiency using \texttt{seff} and \texttt{sacct}.
-\end{itemize}
-\end{block}
-\end{frame}
-
-%------------------------------------------------
-
-\section{Job Arrays}
-
-\begin{frame}{High-Throughput Computing}
-    \begin{block}{The Problem}
-        You need to run the same simulation 100 times with different input parameters.
-        Submitting 100 individual scripts is tedious and strains the scheduler.
-    \end{block}
-    
-    \begin{block}{The Solution: Job Arrays}
-        Submit one script that spawns multiple "tasks".
+    \begin{block}{Session Objectives}    
         \begin{itemize}
-            \item Reduced scheduler overhead.
-            \item Easier to manage (single Job ID for the array).
-            \item Automatic output file organization[cite: 6, 8].
+            \item \textbf{C1} - Master Deployments and ReplicaSets for stateless apps.
+            \item \textbf{C2} - Understand StatefulSets for stateful applications (DBs).
+            \item \textbf{C3} - Configure Networking (Services and Ingress).
         \end{itemize}
     \end{block}
-\end{frame}
-
-\begin{frame}[fragile]{Array Syntax}
-    
-    \begin{minted}[fontsize=\small]{bash}
-#!/bin/bash
-#SBATCH --job-name=array_job
-#SBATCH --array=1-100                # Create 100 tasks
-#SBATCH --output=output_%A_%a.txt    # %A=JobArrayID, %a=TaskID
-
-# Use $SLURM_ARRAY_TASK_ID to differentiate tasks
-echo "Processing task $SLURM_ARRAY_TASK_ID"
-
-# Example: Process different input files
-INPUT="data_${SLURM_ARRAY_TASK_ID}.txt"
-./process_data $INPUT
-    \end{minted}
-
-    \begin{itemize}
-        \item \texttt{\%A}: Master Job ID.
-        \item \texttt{\%a}: Array Task ID (1, 2, ..., 100).
-    \end{itemize}
-\end{frame}
-
-\begin{frame}[fragile]{Advanced Array Options}
-    \begin{block}{Throttling}
-        Limit the number of simultaneous tasks to avoid hogging resources.
-    \end{block}
-    
-    \begin{minted}{bash}
-# Run tasks 1-1000, but only 50 at a time
-#SBATCH --array=1-1000%50
-    \end{minted}
-
-    \begin{block}{Steps and Specific Indices}
+    \begin{block}{Practical Skills}    
         \begin{itemize}
-            \item \texttt{--array=1-100:5}: Steps of 5 (1, 6, 11...).
-            \item \texttt{--array=1,5,100}: Specific indices only.
+            \item \textbf{P1} - Deploy applications on EKS, AKS, or GKE.
+            \item \textbf{P2} - Manage configuration using ConfigMaps and Secrets.
         \end{itemize}
     \end{block}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Job Dependencies}
+\section{Workload Controllers}
 
-\begin{frame}{Creating Workflows}
-    Scientific pipelines often require steps to run in a specific order.
-    
-
-    \begin{itemize}
-        \item \textbf{Pre-process:} Prepare data (Must finish successfully).
-        \item \textbf{Analysis:} Run simulation (Depends on pre-process).
-        \item \textbf{Post-process:} Generate graphs (Depends on analysis)[cite: 8, 1].
-    \end{itemize}
+\begin{frame}{}
+    \Large \centering Section 1: Workload Controllers (Deployments vs. StatefulSets)
 \end{frame}
 
-\begin{frame}[fragile]{Dependency Syntax}
-    Use the \texttt{--dependency} flag during submission.
+\begin{frame}[fragile]{Deployments (Stateless)}
+    \begin{block}{ReplicaSets}
+        Deployments manage \textbf{ReplicaSets}, which ensure a specified number of Pod replicas are running at all times.
+    \end{block}
 
-    \begin{minted}{bash}
-# 1. Submit first job
-JOB1=$(sbatch --parsable preprocess.sh)
-
-# 2. Submit dependent job
-# Only runs if JOB1 completes successfully (exit code 0)
-sbatch --dependency=afterok:$JOB1 analyze.sh
+    \begin{minted}{yaml}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: nginx
+  template: # The Pod Template
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.14.2
     \end{minted}
+\end{frame}
 
-    \begin{block}{Dependency Types}
+\begin{frame}{StatefulSets (Stateful)}
+    
+    \begin{block}{The Problem with Deployments}
+        Deployments treat Pods as interchangeable (cattle).
+        Databases need:
         \begin{itemize}
-            \item \texttt{afterok}: Run if previous job succeeded.
-            \item \texttt{afterany}: Run regardless of success/fail (e.g., cleanup).
-            \item \texttt{singleton}: Only one job of this name runs at a time.
+            \item Stable network identity (e.g., \texttt{db-0}, \texttt{db-1}).
+            \item Ordered deployment and scaling.
+            \item Persistent storage unique to each replica.
         \end{itemize}
     \end{block}
-\end{frame}
 
-%------------------------------------------------
-
-\section{Resource Optimization}
-
-\begin{frame}{Scheduling Mechanics}
-    \begin{columns}
-        \column{0.5\textwidth}
-        \begin{block}{Fair Share}
-            Priority is adjusted based on usage. Groups with recent heavy usage get lower priority to allow others a chance.
-        \end{block}
-        
-        \column{0.5\textwidth}
-        \begin{block}{Backfill Scheduling}
-            The scheduler fits small/short jobs into "gaps" reserved for large pending jobs.
-        \end{block}
-    \end{columns}
-
-    \vspace{1em}
-    \begin{alertblock}{Optimization Tip}
-        Accurate walltime limits allow your job to be "backfilled" sooner. If you request 24h for a 1h job, you miss backfill opportunities.
+    \begin{alertblock}{Solution}
+        Use a \textbf{StatefulSet} for databases (Postgres, Mongo, Cassandra).
+        It guarantees the ordering and uniqueness of these Pods.
     \end{alertblock}
 \end{frame}
 
-\begin{frame}{Estimating Resources}
-    How do you know what to request?
+%------------------------------------------------
+
+\section{Networking: Services \& Ingress}
+
+\begin{frame}{}
+    \Large \centering Section 2: Services and Ingress
+\end{frame}
+
+\begin{frame}{Service Types}
+    \begin{block}{ClusterIP (Default)}
+        Exposes the Service on a cluster-internal IP. Reachable only within the cluster.
+    \end{block}
+
+    \begin{block}{NodePort}
+        Exposes the Service on each Node's IP at a static port. Accessible externally via \texttt{<NodeIP>:<NodePort>}.
+    \end{block}
+
+    \begin{block}{LoadBalancer}
+        Exposes the Service externally using a cloud provider's Load Balancer (AWS ELB, Azure LB, GCP LB).
+    \end{block}
+\end{frame}
+
+\begin{frame}[fragile]{Ingress}
     
-    \begin{enumerate}
-        \item \textbf{Pilot Run:} Run a small test case with generous limits.
-        \item \textbf{Measure:} Use monitoring tools to see actual usage.
-        \item \textbf{Scale:} Extrapolate for larger datasets (add 20\% buffer).
-    \end{enumerate}
+    \begin{block}{HTTP Routing}
+        \textbf{Ingress} manages external access to the services in a cluster, typically HTTP/HTTPS.
+        It offers load balancing, SSL termination, and name-based virtual hosting.
+    \end{block}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Ingress}
+    \begin{minted}{yaml}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: minimal-ingress
+spec:
+  rules:
+  - host: myapp.example.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: my-service
+            port:
+              number: 80
+    \end{minted}
 \end{frame}
 
 %------------------------------------------------
 
-\section{Monitoring and Efficiency}
+\section{Managed Kubernetes}
 
-\begin{frame}[fragile]{Real-time Monitoring}
-    While the job is running, you can inspect the compute node.
-
-    \begin{minted}{bash}
-# 1. Find which node your job is on
-squeue -u $USER
-
-# 2. SSH into the node
-ssh node042
-
-# 3. Check usage
-top -u $USER       # CPU/Memory
-nvidia-smi         # GPU usage
-    \end{minted}
-    
+\begin{frame}{}
+    \Large \centering Section 3: Managed Kubernetes (EKS, AKS, GKE)
 \end{frame}
 
-\begin{frame}[fragile]{Post-Job Analysis: \texttt{seff}}
-    After a job finishes, check how efficient it was.
+\begin{frame}{Cloud Providers}
+    Why manage the Control Plane yourself when you can pay Amazon/Microsoft/Google to do it?
 
-    \begin{minted}{bash}
-seff <job_id>
-    \end{minted}
-    
-    \begin{exampleblock}{Example Output}
-        Job ID: 12345 \\
-        State: COMPLETED (exit code 0) \\
-        CPU Utilized: 00:05:00 \\
-        \textbf{CPU Efficiency: 95.00\% of 1 core} \\
-        Memory Utilized: 2.15 GB \\
-        \textbf{Memory Efficiency: 13.44\% of 16.00 GB}
-    \end{exampleblock}
-    \textit{In this example, we requested too much RAM!} 
+    \begin{table}[]
+        \begin{tabular}{lp{10cm}}
+            \toprule
+            \textbf{Service} & \textbf{Characteristics} \\
+            \midrule
+            \textbf{AWS EKS} & Deep integration with AWS IAM and VPC. High availability control plane. \\
+            \textbf{Azure AKS} & Free control plane option. Strong integration with Active Directory. \\
+            \textbf{Google GKE} & Most mature. "Autopilot" mode manages worker nodes for you completely. \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
 \end{frame}
 
-\begin{frame}{Cluster Etiquette}
+\begin{frame}[fragile]{Deploying to the Cloud}
+    Once you have your \texttt{kubeconfig} file (via \texttt{aws eks update-kubeconfig} or \texttt{az aks get-credentials}), standard commands work everywhere:
+
+    \begin{minted}{bash}
+# Works on Minikube, EKS, AKS, and GKE alike!
+kubectl apply -f deployment.yaml
+kubectl apply -f service.yaml
+    \end{minted}
+
+    \begin{alertblock}{Cloud Integration}
+        When you create a service of type \texttt{LoadBalancer} on EKS/AKS/GKE, the cloud provider \textit{automatically} provisions a physical Load Balancer and assigns a public IP.
+    \end{alertblock}
+\end{frame}
+
+%------------------------------------------------
+
+\section{Configuration Management}
+
+\begin{frame}{}
+    \Large \centering Section 4: ConfigMaps and Secrets
+\end{frame}
+
+\begin{frame}{Decoupling Config from Code}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{block}{ConfigMap}
+            Stores non-confidential data in key-value pairs.
+            \begin{itemize}
+                \item Environment variables
+                \item Config files (nginx.conf)
+            \end{itemize}
+        \end{block}
+        
+        \column{0.5\textwidth}
+        \begin{block}{Secret}
+            Stores sensitive data.
+            \begin{itemize}
+                \item Passwords
+                \item API Keys
+                \item TLS Certificates
+            \end{itemize}
+            \textit{Stored as base64 encoded strings.}
+        \end{block}
+    \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Using ConfigMaps}
+    \begin{minted}{yaml}
+# 1. Define the ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  db_host: "postgres-db"
+  log_level: "debug"
+    \end{minted}
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Using ConfigMaps}
+    \begin{minted}{yaml}
+# 2. Inject it into a Pod
+env:
+  - name: DB_HOST
+    valueFrom:
+      configMapKeyRef:
+        name: app-config
+        key: db_host
+    \end{minted}
+\end{frame}
+
+
+%------------------------------------------------
+
+
+\section{Hands-on Exercise}
+
+\begin{frame}{}
+    \Large \centering Hands-on Exercise
+\end{frame}
+
+
+%------------------------------------------------
+\begin{frame}[fragile]{Step 1: Environment Preparation}
+    Before launching GKE, ensure the Kubernetes Engine API is enabled and defaults are set to the \textbf{London} region:
+    
+    \begin{block}{Prerequisites}
+        \begin{itemize}
+            \item \texttt{gcloud} authenticated and pointed to your project.
+            \item \texttt{kubectl} installed via \texttt{gcloud components install kubectl}.
+        \end{itemize}
+    \end{block}
+
+    \begin{minted}[fontsize=\small]{bash}
+# Avoid repeating --zone and --project on every command
+gcloud config set project YOUR_PROJECT_ID
+gcloud config set compute/region europe-west2
+gcloud config set compute/zone europe-west2-a
+    \end{minted}
+\end{frame}
+
+% --- SLIDE 2: CLUSTER PROVISIONING ---
+\begin{frame}[fragile]{Step 2: Creating the 2-Node Cluster}
+    We will provision a zonal cluster to keep costs low while matching our 2-node Slurm spirit:
+    
+    \begin{minted}[fontsize=\footnotesize]{bash}
+gcloud container clusters create my-gke-cluster \
+  --zone europe-west2-a \
+  --num-nodes 2 \
+  --machine-type n2-standard-2 \
+  --disk-size 50GB \
+  --release-channel regular
+    \end{minted}
+
     \begin{itemize}
-        \item \textbf{Don't Over-request:} It blocks resources others could use and delays your own start time.
-        \item \textbf{Use Scratch:} Avoid heavy I/O on your home directory; use global scratch or local node storage.
-        \item \textbf{Cleanup:} Delete large temporary files and finished job artifacts.
-        \item \textbf{Test First:} Do not submit a 1000-job array without testing if the script works first.
+        \item \textbf{Zonal Cluster}: Cheaper than regional; pins work to \texttt{europe-west2-a}.
+        \item \textbf{Resource Limit}: \texttt{n2-standard-2} provides 4 vCPUs total for the cluster.
+        \item \textbf{Setup Time}: Typically takes 3--5 minutes to provision.
     \end{itemize}
 \end{frame}
 
-%------------------------------------------------
-
-\section{Hands-on Lab}
-
-\begin{frame}{Activity: The Pipeline}
-    \begin{block}{Goal}
-        Create a 3-stage workflow using arrays and dependencies.
-    \end{block}
+% --- SLIDE 3: VERIFICATION & DEPLOYMENT ---
+\begin{frame}[fragile]{Step 3: Verification and Test Workload}
+    Connect your local \texttt{kubectl} and deploy a sample application:
     
+    \begin{minted}[fontsize=\footnotesize]{bash}
+# 1. Get credentials
+gcloud container clusters get-credentials my-gke-cluster --zone europe-west2-a
+
+# 2. Verify nodes are Ready
+kubectl get nodes
+
+# 3. Deploy and Expose a Test App
+kubectl create deployment hello --image=gcr.io/google-samples/hello-app:1.0 --replicas=2
+kubectl expose deployment hello --type=LoadBalancer --port=80 --target-port=8080
+    \end{minted}
+
+    \begin{alertblock}{Cleanup}
+        Run \texttt{gcloud container clusters delete my-gke-cluster} when finished to stop all billing for the VMs and Load Balancer.
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Activity: Multi-Tier Deployment}
+    \begin{block}{Goal}
+        Deploy a "Guestbook" application with a Frontend (Stateless) and Redis Backend (Stateful).
+    \end{block}
+
+    \textbf{Steps:}
     \begin{enumerate}
-        \item \textbf{Stage 1 (Array):} Generate 10 random data files (Python script).
-        \item \textbf{Stage 2 (Dependent):} An analysis script that waits for Stage 1 to finish, then calculates the average of all files.
-        \item \textbf{Optimization:} Use \texttt{seff} on Stage 1 to see if we requested appropriate memory.
+        \item Create a \textbf{Deployment} for the PHP Frontend.
+        \item Create a \textbf{StatefulSet} (or Deployment) for the Redis Master.
+        \item Create \textbf{Services} to allow the Frontend to talk to Redis.
+        \item Create a \textbf{ConfigMap} to configure the UI color.
+        \item Expose the Frontend via \textbf{LoadBalancer} or NodePort.
     \end{enumerate}
 \end{frame}
 
 \begin{frame}{Summary}
     \begin{itemize}
-        \item \textbf{Job Arrays:} Manage many similar tasks easily (\texttt{--array}).
-        \item \textbf{Dependencies:} Chain jobs together (\texttt{--dependency}).
-        \item \textbf{Backfill:} Short, accurate walltimes start faster.
-        \item \textbf{Efficiency:} Use \texttt{seff} to tune your resource requests[cite: 1, 6].
+        \item \textbf{Deployments} are for stateless apps; \textbf{StatefulSets} for databases.
+        \item \textbf{Services} provide stable networking (ClusterIP for internal, LoadBalancer for external).
+        \item \textbf{Ingress} acts as an HTTP router and entry point.
+        \item \textbf{Managed K8s} (EKS/AKS/GKE) simplifies cluster maintenance.
+        \item \textbf{ConfigMaps/Secrets} keep your container images generic and secure.
     \end{itemize}
     
     \vspace{1em}
-    \textbf{Next Session:} Shared-Memory Parallelism with OpenMP.
+    \textbf{Next Session:} Storage, PVCs, and Scaling Strategies.
 \end{frame}
 
 \end{document}
