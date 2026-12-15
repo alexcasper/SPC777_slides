@@ -1,0 +1,14 @@
+# gitignore — created by env_gh hygiene sweep 2026-12-15
+
+
+# Beads / Dolt state (bd init) — never commit lane state
+.beads/
+.dolt/
+*.db
+.beads-credential-key
+*.gate.lock*
+__pycache__/
+*.pyc
+.venv/
+.env
+.DS_Store
